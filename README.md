@@ -1,14 +1,22 @@
 # Mandown resource pack
 
-Legacy pack (pack_format 1) for 1.7.10 and 1.8.9 clients. It retextures the nether star as the Totem of Undying, and the pack icon is the Mandown dragon.
+Legacy pack (pack_format 1) for 1.7.10 and 1.8.9 clients. The pack icon is the Mandown dragon.
+
+It only uses OptiFine / MCPatcher Custom Item Textures (CIT): a genuine Totem of Undying (the server's "11" music disc, tagged with NBT `MandownCustomItem=TOTEM`) shows as the Java totem. Nothing else changes:
+- Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems; ordinary "11" discs keep their normal look.
+- Clients without CIT: everything keeps the default textures; the totem is a disc named Totem of Undying.
+
+The rules live in `assets/minecraft/mcpatcher/cit/mandown/`. A second rule matches the exact colored name `§6§lTotem of Undying` as a fallback for CIT versions that only read display tags; keep it in sync with `TOTEM.DISPLAY_NAME` in HCF's `customitems.yml`.
 
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v1/Mandown-pack.zip
-resource-pack-hash=d409af7ca095d7ecf86fa942d59a7fd62bbdad53
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v2/Mandown-pack.zip
+resource-pack-hash=255f6c69e4dce3b90657cbf85e631b3d2840d82a
 ```
+
+Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).
 
 ## Building
 The totem sprite is Mojang art, so it isn't committed. The build reads it from a Java 1.21 client JAR:

@@ -1,49 +1,72 @@
 # Builds the Mandown legacy (1.7.10 / 1.8.9) resource pack.
-# The totem sprite is Mojang art, so it is read from an operator-provided Java 1.21 client JAR instead of being committed.
-# Usage: powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar" [-Out build\Mandown-pack.zip]
+# Mojang art is not committed: the totem sprite comes from a Java 1.21 client JAR.
+# Usage: powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar" [-OutDir build]
+#
+# Mandown-pack.zip: OptiFine / MCPatcher CIT only (Lunar and other OptiFine-compatible clients read the same rules).
+#   Genuine totems (the server's "11" disc with root NBT MandownCustomItem=TOTEM) show as the 1.21 totem.
+#   Clients without CIT, and every ordinary "11" disc, keep the default textures: nothing else in the game changes.
+#   The mcpatcher/cit path is read by MCPatcher (1.7.10) and OptiFine (1.7.10-1.8.9, which also reads optifine/cit).
 param(
     [Parameter(Mandatory = $true)][string]$ClientJar,
-    [string]$Out
+    [string]$OutDir
 )
-# Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param(), so the default is set here.
-if (-not $Out) { $Out = Join-Path $PSScriptRoot 'build\Mandown-pack.zip' }
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param(), so the default is set here.
+if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'build' }
 
-$source = 'assets/minecraft/textures/item/totem_of_undying.png'
-# Both stock 1.7.10 and 1.8.9 resolve this path; the totem's server carrier is NETHER_STAR.
-$target = 'assets/minecraft/textures/items/nether_star.png'
 # Fixed timestamp so the same inputs give the same ZIP bytes (and SHA-1).
 $stamp = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
 
-$jar = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $ClientJar))
-try {
-    $sprite = $jar.GetEntry($source)
-    if ($null -eq $sprite) { throw "$source not found in $ClientJar (need a 1.21 client JAR)" }
-    $ms = New-Object System.IO.MemoryStream
-    $s = $sprite.Open(); $s.CopyTo($ms); $s.Close()
-    $spriteBytes = $ms.ToArray()
-} finally { $jar.Dispose() }
+function Read-JarEntry([string]$jarPath, [string]$entryName) {
+    $jar = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $jarPath))
+    try {
+        $entry = $jar.GetEntry($entryName)
+        if ($null -eq $entry) { throw "$entryName not found in $jarPath" }
+        $ms = New-Object System.IO.MemoryStream
+        $s = $entry.Open(); $s.CopyTo($ms); $s.Close()
+        return , $ms.ToArray()
+    } finally { $jar.Dispose() }
+}
 
-$Out = [System.IO.Path]::GetFullPath($Out)
-New-Item -ItemType Directory -Force (Split-Path $Out) | Out-Null
-if (Test-Path $Out) { Remove-Item $Out }
+# Properties files are read as Latin-1, so non-ASCII characters (the color section sign) are written as Java unicode escapes.
+function Text([string]$s) {
+    $escaped = [regex]::Replace($s.Replace("`r`n", "`n"), '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+    return , [System.Text.Encoding]::ASCII.GetBytes($escaped)
+}
 
-$zip = [System.IO.Compression.ZipFile]::Open($Out, 'Create')
-try {
-    $files = @(
-        @('pack.mcmeta', [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta'))),
-        # Mandown dragon logo (Mandown_logos\4.png, cropped onto the logo set's dark background), shown in the pack list.
-        @('pack.png', [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))),
-        @($target, $spriteBytes)
-    )
-    foreach ($e in $files) {
-        $entry = $zip.CreateEntry($e[0], 'Optimal')
-        $entry.LastWriteTime = $stamp
-        $w = $entry.Open(); $w.Write($e[1], 0, $e[1].Length); $w.Close()
-    }
-} finally { $zip.Dispose() }
+function Write-Pack([string]$path, [object[]]$files) {
+    if (Test-Path $path) { Remove-Item $path }
+    $zip = [System.IO.Compression.ZipFile]::Open($path, 'Create')
+    try {
+        foreach ($f in $files) {
+            $entry = $zip.CreateEntry($f[0], 'Optimal')
+            $entry.LastWriteTime = $stamp
+            $w = $entry.Open(); $w.Write($f[1], 0, $f[1].Length); $w.Close()
+        }
+    } finally { $zip.Dispose() }
+    Write-Output ("{0}  SHA-1: {1}" -f (Split-Path $path -Leaf), (Get-FileHash -Algorithm SHA1 $path).Hash.ToLower())
+}
 
-$sha1 = (Get-FileHash -Algorithm SHA1 $Out).Hash.ToLower()
-Write-Output "Pack: $Out"
-Write-Output "SHA-1: $sha1"
+$totem = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/totem_of_undying.png'
+$mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta'))
+# Mandown dragon logo (Mandown_logos\4.png, cropped onto the logo set's dark background), shown in the pack list.
+$icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
+
+$cit = 'assets/minecraft/mcpatcher/cit/mandown'
+# Genuine totems only: the server puts this root NBT tag on every issued totem.
+$totemRule = Text "type=item`nitems=minecraft:record_11`ntexture=totem`nnbt.MandownCustomItem=TOTEM`nweight=10`n"
+# Fallback for CIT versions that only match display tags: the exact colored name. Anvils strip section signs,
+# so players cannot forge it by renaming a disc. Keep in sync with customitems.yml TOTEM.DISPLAY_NAME ('&6&lTotem of Undying').
+$nameRule = Text "type=item`nitems=minecraft:record_11`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`nweight=10`n"
+
+$OutDir = [System.IO.Path]::GetFullPath($OutDir)
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+
+Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') @(
+    @('pack.mcmeta', $mcmeta),
+    @('pack.png', $icon),
+    @("$cit/totem.properties", $totemRule),
+    @("$cit/totem_name.properties", $nameRule),
+    @("$cit/totem.png", $totem)
+)
