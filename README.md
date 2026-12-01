@@ -11,15 +11,15 @@ The rules live in `assets/minecraft/mcpatcher/cit/mandown/`. A second rule match
 Both rules also require the lore line `to survive one fatal hit` (players can't add lore without commands), so no other item is ever retextured. If you change `TOTEM.LORE`, keep that line or update the rules.
 
 ### Totem pop (any client with the pack, OptiFine not needed)
-- **Popup:** private-use characters U+E000–U+E003 (`textures/font/unicode_page_e0.png` plus their widths in `font/glyph_sizes.bin`) are the totem at 8/16/24/32 px. HCF sends them one per tick as a title, so the totem pops up and grows mid-screen. No normal character changes. 1.7 clients have no titles.
+- **Popup:** private-use characters on unicode page E0 (`textures/font/unicode_page_e0.png` plus their widths in `font/glyph_sizes.bin`) hold vanilla 1.11+'s totem animation pre-rendered: 40 frames rising (U+E000–U+E027) and 40 sinking (U+E028–U+E04F), plus empty spacers (U+E0F1/3/5/7/F). HCF sends one frame per tick as a title and pads it with spacers for the random sideways swoop. No normal character changes. 1.7 clients have no titles.
 - **Sound:** a new sound event `mandown.totem.use` (added through `sounds.json`, merged with vanilla) is the 1.21 totem sound. HCF plays it to nearby players who loaded the pack; others hear the old fallback sound.
 
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v4/Mandown-pack.zip
-resource-pack-hash=53e2ee296d3eb5724ec0ee349a718bb075df4126
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v5/Mandown-pack.zip
+resource-pack-hash=53ae8747bcc4f2c5e992dcc3924fc7668627c55d
 ```
 
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).
