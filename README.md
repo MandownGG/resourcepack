@@ -2,18 +2,20 @@
 
 Legacy pack (pack_format 1) for 1.7.10 and 1.8.9 clients. The pack icon is the Mandown dragon.
 
-It only uses OptiFine / MCPatcher Custom Item Textures (CIT): a genuine Totem of Undying (the server's "11" music disc, tagged with NBT `MandownCustomItem=TOTEM`) shows as the Java totem. Nothing else changes:
+It only uses OptiFine / MCPatcher Custom Item Textures (CIT): a genuine Totem of Undying (the server's "11" music disc, tagged with NBT `MandownCustomItem=TOTEM`) shows as the Java totem. Totems issued as nether stars before the disc change are matched too (same NBT tag). Nothing else changes:
 - Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems; ordinary "11" discs keep their normal look.
 - Clients without CIT: everything keeps the default textures; the totem is a disc named Totem of Undying.
 
 The rules live in `assets/minecraft/mcpatcher/cit/mandown/`. A second rule matches the exact colored name `§6§lTotem of Undying` as a fallback for CIT versions that only read display tags; keep it in sync with `TOTEM.DISPLAY_NAME` in HCF's `customitems.yml`.
 
+Both rules also require the lore line `to survive one fatal hit` (players can't add lore without commands), so no other item is ever retextured. If you change `TOTEM.LORE`, keep that line or update the rules.
+
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v2/Mandown-pack.zip
-resource-pack-hash=255f6c69e4dce3b90657cbf85e631b3d2840d82a
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v3/Mandown-pack.zip
+resource-pack-hash=ae81fdf8e371bc4dc8111122c01dc67c050f365f
 ```
 
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).

@@ -54,11 +54,14 @@ $mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta')
 $icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
 
 $cit = 'assets/minecraft/mcpatcher/cit/mandown'
-# Genuine totems only: the server puts this root NBT tag on every issued totem.
-$totemRule = Text "type=item`nitems=minecraft:record_11`ntexture=totem`nnbt.MandownCustomItem=TOTEM`nweight=10`n"
+# Every rule also requires the totem's lore line (players can't add lore without commands), so no other item is retextured.
+# Keep in sync with customitems.yml TOTEM.LORE ('&7to survive one fatal hit.').
+$lore = "nbt.display.Lore=ipattern:*to survive one fatal hit*`n"
+# Genuine totems only: the server puts this root NBT tag on every issued totem. nether_star covers totems issued before the disc change.
+$totemRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`ntexture=totem`nnbt.MandownCustomItem=TOTEM`n$($lore)weight=10`n"
 # Fallback for CIT versions that only match display tags: the exact colored name. Anvils strip section signs,
 # so players cannot forge it by renaming a disc. Keep in sync with customitems.yml TOTEM.DISPLAY_NAME ('&6&lTotem of Undying').
-$nameRule = Text "type=item`nitems=minecraft:record_11`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`nweight=10`n"
+$nameRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`n$($lore)weight=10`n"
 
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Force $OutDir | Out-Null
