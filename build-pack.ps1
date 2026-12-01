@@ -7,9 +7,10 @@
 #   - Item texture: OptiFine / MCPatcher CIT only (Lunar and other OptiFine-compatible clients read the same rules).
 #     Genuine totems (root NBT MandownCustomItem=TOTEM) show as the 1.21 totem; nothing else is retextured.
 #     The mcpatcher/cit path is read by MCPatcher (1.7.10) and OptiFine (1.7.10-1.8.9, which also reads optifine/cit).
-#   - Rescue popup: unicode page A0 (Yi syllables, U+A000-U+A04F; a page vanilla ships, because 1.7/1.8 cache a font page that
-#     is missing after the pack unloads as the missing texture until restart) holds the 1.11+ totem animation (40 frames, rising and sinking variants)
-#     plus spacers (any client). HCF sends one per tick as a title. Pack users see blank Yi syllables (nobody types them on HCF).
+#   - Rescue popup: private-use unicode page E0 (U+E000-U+E04F, no other pack has it), shipped as OptiFine's HD font
+#     mcpatcher/font/unicode_page_e0.png: OptiFine drops mcpatcher textures on every resource reload, so the page never gets
+#     stuck as the missing texture after the pack unloads (1.7/1.8 bug). A plain textures/font copy covers clients without OptiFine. Holds the 1.11+ totem animation (40 frames, rising and sinking variants)
+#     plus spacers (any client). HCF sends one per tick as a title. No vanilla character changes.
 #   - Rescue sound: the new sound event mandown.totem.use is the 1.21 totem sound. Vanilla sounds are untouched.
 param(
     [Parameter(Mandatory = $true)][string]$ClientJar,
@@ -73,13 +74,13 @@ $totemRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`nt
 # so players cannot forge it by renaming a disc. Keep in sync with customitems.yml TOTEM.DISPLAY_NAME ('&6&lTotem of Undying').
 $nameRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`n$($lore)weight=10`n"
 
-# Popup animation: the 1.11+ totem animation (GameRenderer, 40 ticks), pre-rendered one frame per character on unicode page A0 (Yi syllables)
+# Popup animation: the 1.11+ totem animation (GameRenderer, 40 ticks), pre-rendered one frame per character on unicode page E0
 # at 512x512 (32 px cells; 1.7/1.8 scale pages by texture size). Per tick t: f = t/40,
 #   c = 10.25f^5 - 24.95f^4 + 25.5f^3 - 13.8f^2 + 4f, a = c*pi
 #   size = 50 + 175 sin(a) (max 225 -> a full 32 px cell), spin = 900 * |sin(a)| degrees around Y (drawn as a coin flip:
 #   width * |cos|, mirrored when the back faces), swoop = |sin(2a)| towards a random side.
-# The sideways swoop is added by HCF with spacer characters; the small vertical swoop is baked in, frames U+A000-U+A027 rising
-# and U+A028-U+A04F sinking. U+A0F1/3/5/7/F are empty spacers 2/3/4/5/9 font units wide.
+# The sideways swoop is added by HCF with spacer characters; the small vertical swoop is baked in, frames U+E000-U+E027 rising
+# and U+E028-U+E04F sinking. U+E0F1/3/5/7/F are empty spacers 2/3/4/5/9 font units wide.
 # Keep in sync with TotemCustomItem (POP_*) in HCF.
 $frameCount = 40
 function Get-PopCurve([double]$f) { return 10.25 * [Math]::Pow($f, 5) - 24.95 * [Math]::Pow($f, 4) + 25.5 * [Math]::Pow($f, 3) - 13.8 * $f * $f + 4 * $f }
@@ -111,12 +112,12 @@ for ($variant = 0; $variant -lt 2; $variant++) {
         }
         $g.DrawImage($sprite, [System.Drawing.Point[]]$corners)
         # Full cell width on every frame, so the sprite only moves where HCF's spacers put it.
-        $glyphSizes[0xA000 + $index] = [byte]0x0F
+        $glyphSizes[0xE000 + $index] = [byte]0x0F
     }
 }
 # Spacers (empty cells): low nibble k gives 1.8's renderer (k+1)/2+1 units and its width calculation the same whole number
 # only for k = 1, 3, 5, 7 and 15, so only those are used.
-foreach ($k in 1, 3, 5, 7, 15) { $glyphSizes[0xA0F0 + $k] = [byte]$k }
+foreach ($k in 1, 3, 5, 7, 15) { $glyphSizes[0xE0F0 + $k] = [byte]$k }
 $g.Dispose(); $sprite.Dispose()
 $pageStream = [System.IO.MemoryStream]::new()
 $page.Save($pageStream, [System.Drawing.Imaging.ImageFormat]::Png); $page.Dispose()
@@ -140,7 +141,8 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') @(
     @("$cit/totem.properties", $totemRule),
     @("$cit/totem_name.properties", $nameRule),
     @("$cit/totem.png", $totem),
-    @('assets/minecraft/textures/font/unicode_page_a0.png', $fontPage),
+    @('assets/minecraft/mcpatcher/font/unicode_page_e0.png', $fontPage),
+    @('assets/minecraft/textures/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/font/glyph_sizes.bin', $glyphSizes),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
