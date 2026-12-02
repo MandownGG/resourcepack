@@ -78,6 +78,52 @@ $totemRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`nt
 # so players cannot forge it by renaming a disc. Keep in sync with customitems.yml TOTEM.DISPLAY_NAME ('&6&lTotem of Undying').
 $nameRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`n$($lore)weight=10`n"
 
+$guiItems = [ordered]@{
+    back = 'wooden_door'
+    previous = 'arrow'
+    next = 'arrow'
+    close = 'barrier'
+    info = 'book'
+    search = 'compass'
+    edit_search = 'sign'
+    clear_search = 'bucket'
+    undo = 'slime_ball'
+    favorite_on = 'nether_star'
+    favorite_off = 'feather'
+    all_recipes = 'bookshelf'
+    favorites = 'nether_star'
+    recent = 'clock'
+    confirm = 'stained_hardened_clay'
+    cancel = 'stained_hardened_clay'
+    clear_list = 'lava_bucket'
+    remove_one = 'shears'
+    crafting_table = 'crafting_table'
+    arrow_result = 'arrow'
+    editor = 'anvil'
+    save = 'stained_hardened_clay'
+    delete = 'tnt'
+    rename = 'name_tag'
+    duplicate = 'paper'
+    toggle_on = 'dye'
+    toggle_off = 'dye'
+    amount_plus = 'stained_glass_pane'
+    amount_minus = 'stained_glass_pane'
+    icon = 'item_frame'
+    description = 'writable_book'
+    category = 'chest'
+    reorder = 'hopper'
+    pick_item = 'ender_chest'
+    reload = 'comparator'
+    filler = 'stained_glass_pane'
+    footer = 'stained_glass_pane'
+}
+$guiFiles = foreach ($key in $guiItems.Keys) {
+    $name = "gui_$key"
+    $rule = Text "type=item`nitems=minecraft:$($guiItems[$key])`ntexture=$name`nnbt.MandownGuiIcon=$key`nweight=20`n"
+    , @("$cit/$name.properties", $rule)
+    , @("$cit/$name.png", [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "gui-icons/$name.png")))
+}
+
 # Popup animation: the 1.11+ totem animation (GameRenderer, 40 ticks), pre-rendered one frame per character on unicode page E0
 # at 512x512 (32 px cells; 1.7/1.8 scale pages by texture size). Per tick t: f = t/40,
 #   c = 10.25f^5 - 24.95f^4 + 25.5f^3 - 13.8f^2 + 4f, a = c*pi
@@ -170,4 +216,4 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/font/glyph_sizes.bin', $glyphSizes),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
-) + $extraSounds)
+) + $extraSounds + $guiFiles)

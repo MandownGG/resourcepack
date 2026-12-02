@@ -2,9 +2,9 @@
 
 Legacy pack (pack_format 1) for 1.7.10 and 1.8.9 clients. The pack icon is the Mandown dragon.
 
-It only uses OptiFine / MCPatcher Custom Item Textures (CIT): a genuine Totem of Undying (the server's "11" music disc, tagged with NBT `MandownCustomItem=TOTEM`) shows as the Java totem. Totems issued as nether stars before the disc change are matched too (same NBT tag). Nothing else changes:
+OptiFine / MCPatcher Custom Item Textures (CIT) make a genuine Totem of Undying (the server's "11" music disc, tagged with NBT `MandownCustomItem=TOTEM`) show as the Java totem. Totems issued as nether stars before the disc change are matched too (same NBT tag):
 - Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems; ordinary "11" discs keep their normal look.
-- Clients without CIT: everything keeps the default textures; the totem is a disc named Totem of Undying.
+- Clients without CIT: the totem is a disc named Totem of Undying.
 
 ### Mace (stock clients, no OptiFine needed)
 The pack also replaces `textures/items/gold_axe.png` with the 1.21 Mace sprite (read from the same 1.21 client JAR), so every gold axe shows the Mace on 1.7.10 and 1.8.9. This is a plain texture override, accepted tradeoff: any gold axe looks like a Mace. If a player declines the pack, the Mace still works, it just looks like a plain gold axe with its name and Uses lore.
@@ -18,6 +18,12 @@ Both rules also require the lore line `to survive one fatal hit` (players can't 
 ### Totem pop (any client with the pack, OptiFine not needed)
 - **Popup:** private-use characters on unicode page E0 (`textures/font/unicode_page_e0.png` plus their widths in `font/glyph_sizes.bin`) hold vanilla 1.11+'s totem animation pre-rendered: 40 frames rising (U+E000–U+E027) and 40 sinking (U+E028–U+E04F), plus empty spacers (U+E0F1/3/5/7/F). HCF sends one frame per tick as a title and pads it with spacers for the random sideways swoop. No normal character changes. 1.7 clients have no titles.
 - **Sound:** a new sound event `mandown.totem.use` (added through `sounds.json`, merged with vanilla) is the 1.21 totem sound. HCF plays it to nearby players who loaded the pack; others hear the old fallback sound.
+
+### GUI icons
+
+The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
+
+The build packages the checked-in icon PNGs. From `resourcepack`, run `powershell -File gui-icons/draw-icons.ps1` to regenerate them and the [labeled 4× contact sheet](gui-icons/contact-sheet.png).
 
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
