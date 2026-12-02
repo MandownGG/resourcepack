@@ -1,5 +1,5 @@
 # Builds the Mandown legacy (1.7.10 / 1.8.9) resource pack.
-# Mojang art is not committed: the totem sprite comes from a Java 1.21 client JAR.
+# Mojang art is not committed: the totem and mace sprites come from a Java 1.21 client JAR.
 # Usage: powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar" [-OutDir build]
 #   (also reads the 1.8.9 JAR for the vanilla glyph widths and the 1.21 sound from the launcher's assets folder)
 #
@@ -7,11 +7,13 @@
 #   - Item texture: OptiFine / MCPatcher CIT only (Lunar and other OptiFine-compatible clients read the same rules).
 #     Genuine totems (root NBT MandownCustomItem=TOTEM) show as the 1.21 totem; nothing else is retextured.
 #     The mcpatcher/cit path is read by MCPatcher (1.7.10) and OptiFine (1.7.10-1.8.9, which also reads optifine/cit).
+#   - Mace: textures/items/gold_axe.png = the 1.21 mace sprite, so every gold axe looks like a Mace with the pack loaded (plain textures path, no OptiFine).
 #   - Rescue popup: private-use unicode page E0 (U+E000-U+E04F, no other pack has it), shipped as OptiFine's HD font
 #     mcpatcher/font/unicode_page_e0.png: OptiFine drops mcpatcher textures on every resource reload, so the page never gets
 #     stuck as the missing texture after the pack unloads (1.7/1.8 bug). A plain textures/font copy covers clients without OptiFine. Holds the 1.11+ totem animation (40 frames, rising and sinking variants)
 #     plus spacers (any client). HCF sends one per tick as a title. No vanilla character changes.
 #   - Rescue sound: the new sound event mandown.totem.use is the 1.21 totem sound. Vanilla sounds are untouched.
+#   - Mace sounds: mandown.mace.smash / mandown.mace.smash_heavy = every variant of the 1.21 item.mace.smash_ground / smash_ground_heavy.
 param(
     [Parameter(Mandatory = $true)][string]$ClientJar,
     [string]$LegacyJar,
@@ -60,6 +62,8 @@ function Write-Pack([string]$path, [object[]]$files) {
 }
 
 $totem = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/totem_of_undying.png'
+# Stock-client override: every gold axe shows the Mace sprite (1.7.10 / 1.8.9 read textures/items/gold_axe.png, no OptiFine needed).
+$mace = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/mace.png'
 $mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta'))
 # Mandown dragon logo (Mandown_logos\4.png, cropped onto the logo set's dark background), shown in the pack list.
 $icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
@@ -129,21 +133,41 @@ $assetIndex = Get-Content -Raw (Join-Path $AssetsDir "indexes\$($versionJson.ass
 $soundHash = $assetIndex.objects.'minecraft/sounds/item/totem/use_totem.ogg'.hash
 if (-not $soundHash) { throw 'use_totem.ogg not in the asset index; launch 1.21 once so the launcher downloads it' }
 $sound = [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($soundHash.Substring(0, 2))\$soundHash"))
-# Merged with vanilla sounds.json (no "replace"), so only the new event is added.
-$soundsJson = Text "{`n  `"mandown.totem.use`": {`n    `"category`": `"player`",`n    `"sounds`": [ `"mandown/totem_use`" ]`n  }`n}`n"
+# Mace smash sounds: the variants of the 1.21 events item.mace.smash_ground / smash_ground_heavy, listed in the asset index's sounds.json.
+# Plain-string variants only (the 1.21 entries carry no volume/pitch); anything else would need its attributes copied, so fail loudly.
+$vanillaSounds = Get-Content -Raw (Join-Path $AssetsDir "objects\$($assetIndex.objects.'minecraft/sounds.json'.hash.Substring(0, 2))\$($assetIndex.objects.'minecraft/sounds.json'.hash)") | ConvertFrom-Json
+$extraSounds = @() # @(path in pack, bytes)
+$extraEvents = @()
+foreach ($map in @(@('mandown.mace.smash', 'item.mace.smash_ground', 'mace_smash'), @('mandown.mace.smash_heavy', 'item.mace.smash_ground_heavy', 'mace_smash_heavy'))) {
+    $variants = @($vanillaSounds.($map[1]).sounds)
+    if ($variants.Count -eq 0) { throw "$($map[1]) not in the 1.21 sounds.json" }
+    $names = @()
+    for ($i = 0; $i -lt $variants.Count; $i++) {
+        if ($variants[$i] -isnot [string]) { throw "$($map[1]) variant $i has attributes; copy them before adding" }
+        $h = $assetIndex.objects."minecraft/sounds/$($variants[$i]).ogg".hash
+        if (-not $h) { throw "$($variants[$i]).ogg not in the asset index" }
+        $name = "mandown/$($map[2])$($i + 1)"
+        $names += ('"' + $name + '"')
+        $extraSounds += , @("assets/minecraft/sounds/$name.ogg", [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($h.Substring(0, 2))\$h")))
+    }
+    $extraEvents += ",`n  `"$($map[0])`": {`n    `"category`": `"player`",`n    `"sounds`": [ $($names -join ', ') ]`n  }"
+}
+# Merged with vanilla sounds.json (no "replace"), so only the new events are added.
+$soundsJson = Text "{`n  `"mandown.totem.use`": {`n    `"category`": `"player`",`n    `"sounds`": [ `"mandown/totem_use`" ]`n  }$($extraEvents -join '')`n}`n"
 
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
-Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') @(
+Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('pack.mcmeta', $mcmeta),
     @('pack.png', $icon),
     @("$cit/totem.properties", $totemRule),
     @("$cit/totem_name.properties", $nameRule),
     @("$cit/totem.png", $totem),
+    @('assets/minecraft/textures/items/gold_axe.png', $mace),
     @('assets/minecraft/mcpatcher/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/textures/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/font/glyph_sizes.bin', $glyphSizes),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
-)
+) + $extraSounds)

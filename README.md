@@ -6,7 +6,12 @@ It only uses OptiFine / MCPatcher Custom Item Textures (CIT): a genuine Totem of
 - Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems; ordinary "11" discs keep their normal look.
 - Clients without CIT: everything keeps the default textures; the totem is a disc named Totem of Undying.
 
-The rules live in `assets/minecraft/mcpatcher/cit/mandown/`. A second rule matches the exact colored name `§6§lTotem of Undying` as a fallback for CIT versions that only read display tags; keep it in sync with `TOTEM.DISPLAY_NAME` in HCF's `customitems.yml`.
+### Mace (stock clients, no OptiFine needed)
+The pack also replaces `textures/items/gold_axe.png` with the 1.21 Mace sprite (read from the same 1.21 client JAR), so every gold axe shows the Mace on 1.7.10 and 1.8.9. This is a plain texture override, accepted tradeoff: any gold axe looks like a Mace. If a player declines the pack, the Mace still works, it just looks like a plain gold axe with its name and Uses lore.
+
+**Smash sounds:** two new sound events (added through `sounds.json`, merged with vanilla) carry the Java 1.21 Mace sounds: `mandown.mace.smash` (all four variants of `item.mace.smash_ground`) and `mandown.mace.smash_heavy` (`item.mace.smash_ground_heavy`). The `.ogg` files are copied unchanged from the launcher's 1.21 assets. HCF plays them to players who loaded the pack; players without the pack hear the vanilla fallback sound instead.
+
+The totem rules live in `assets/minecraft/mcpatcher/cit/mandown/`. A second rule matches the exact colored name `§6§lTotem of Undying` as a fallback for CIT versions that only read display tags; keep it in sync with `TOTEM.DISPLAY_NAME` in HCF's `customitems.yml`.
 
 Both rules also require the lore line `to survive one fatal hit` (players can't add lore without commands), so no other item is ever retextured. If you change `TOTEM.LORE`, keep that line or update the rules.
 
@@ -25,7 +30,7 @@ resource-pack-hash=53ae8747bcc4f2c5e992dcc3924fc7668627c55d
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).
 
 ## Building
-The totem sprite is Mojang art, so it isn't committed. The build reads it from a Java 1.21 client JAR:
+The totem and mace sprites are Mojang art, so they aren't committed. The build reads them from a Java 1.21 client JAR:
 
 ```powershell
 powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar"
