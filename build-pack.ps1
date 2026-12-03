@@ -19,7 +19,8 @@ param(
     [string]$LegacyJar,
     [string]$AssetsDir,
     [string]$OutDir,
-    [string]$Ffmpeg = 'ffmpeg'
+    [string]$Ffmpeg = 'ffmpeg',
+    [string]$AssetIndexId # asset index id (e.g. 17 for 1.21.1); only needed when the launcher's <version>.json is missing
 )
 $ErrorActionPreference = 'Stop'
 $ffmpegCommand = Get-Command $Ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -148,6 +149,86 @@ try {
     }
     $breezeSkin = Get-PngBytes $blazeSkin
 } finally { $blazeSkin.Dispose(); $breezeSprite.Dispose(); $breezeSkinStream.Dispose() }
+
+$wardenSkinRule = Text "skins.1=2`nname.1=$([char]0xA7)3$([char]0xA7)lWarden`n"
+
+# ModelBox UV rectangles in right, front, left, back, top, bottom order.
+function Get-WardenBoxFaces($box) {
+    $u, $v, $w, $h, $d = $box
+    $sideV = $v + $d
+    @(($u), $sideV, $d, $h),
+    @(($u + $d), $sideV, $w, $h),
+    @(($u + $d + $w), $sideV, $d, $h),
+    @(($u + 2 * $d + $w), $sideV, $w, $h),
+    @(($u + $d), $v, $w, $d),
+    @(($u + $d + $w), $v, $w, $d)
+}
+
+$wardenSheet = [System.Drawing.Bitmap]::new(128, 128)
+$golemSheet = [System.Drawing.Bitmap]::new(128, 128)
+try {
+    $wardenGraphics = [System.Drawing.Graphics]::FromImage($wardenSheet)
+    try {
+        foreach ($layer in 'warden', 'warden_bioluminescent_layer', 'warden_heart') {
+            $stream = [System.IO.MemoryStream]::new((Read-JarEntry $ClientJar "assets/minecraft/textures/entity/warden/$layer.png"))
+            try {
+                $sprite = [System.Drawing.Bitmap]::new($stream)
+                try {
+                    if ($sprite.Width -ne 128 -or $sprite.Height -ne 128) { throw "$layer.png must be 128x128 to match the model UVs" }
+                    $wardenGraphics.DrawImageUnscaled($sprite, 0, 0)
+                } finally { $sprite.Dispose() }
+            } finally { $stream.Dispose() }
+        }
+
+        # Flatten both rib planes onto the body front. The left plane shares the right plane's UVs, mirrored.
+        $rib = $wardenSheet.Clone([System.Drawing.Rectangle]::new(90, 11, 9, 21), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        try {
+            $wardenGraphics.DrawImageUnscaled($rib, 11, 11)
+            $rib.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX)
+            $wardenGraphics.DrawImageUnscaled($rib, 20, 11)
+        } finally { $rib.Dispose() }
+    } finally { $wardenGraphics.Dispose() }
+
+    # WardenModel (fxw, 1.21.1) to ModelIronGolem (bch, 1.8.9). Box values are U, V, width, height, depth.
+    foreach ($map in @(
+        @(@(0, 32, 16, 16, 10), @(0, 0, 8, 10, 8)),                # head
+        @(@(0, 0, 18, 21, 11), @(0, 40, 18, 12, 11), 0, 17),       # upper body
+        @(@(0, 0, 18, 21, 11), @(0, 70, 9, 5, 6), 17, 4),          # waist
+        @(@(44, 50, 8, 28, 8), @(60, 21, 4, 30, 6)),               # right arm
+        @(@(0, 58, 8, 28, 8), @(60, 58, 4, 30, 6)),                # left arm
+        @(@(76, 48, 6, 13, 6), @(37, 0, 6, 16, 5)),                # negative X leg
+        @(@(76, 76, 6, 13, 6), @(60, 0, 6, 16, 5), 0, 0, $true)    # positive X leg, mirrored
+    )) {
+        $from, $to, $sideStart, $sideRows, $mirror = $map
+        $sourceFaces = Get-WardenBoxFaces $from
+        $targetFaces = Get-WardenBoxFaces $to
+        for ($face = 0; $face -lt 6; $face++) {
+            $sourceFace = $face
+            if ($mirror -and ($face -eq 0 -or $face -eq 2)) { $sourceFace = 2 - $face }
+            $sx, $sy, $sw, $sh = $sourceFaces[$sourceFace]
+            $dx, $dy, $dw, $dh = $targetFaces[$face]
+            if ($sideRows -and $face -lt 4) { $sy += $sideStart; $sh = $sideRows }
+            for ($y = 0; $y -lt $dh; $y++) {
+                $py = $sy + [int][Math]::Floor(($y + 0.5) * $sh / $dh)
+                for ($x = 0; $x -lt $dw; $x++) {
+                    $px = [int][Math]::Floor(($x + 0.5) * $sw / $dw)
+                    if ($mirror) { $px = $sw - 1 - $px }
+                    $golemSheet.SetPixel(($dx + $x), ($dy + $y), $wardenSheet.GetPixel(($sx + $px), $py))
+                }
+            }
+        }
+    }
+
+    # The legacy nose protrudes over the lower centre of the face. Match its surrounding colour.
+    $noseColor = $golemSheet.GetPixel(11, 16)
+    foreach ($rect in (Get-WardenBoxFaces @(24, 0, 2, 4, 2))) {
+        $dx, $dy, $dw, $dh = $rect
+        for ($y = $dy; $y -lt ($dy + $dh); $y++) {
+            for ($x = $dx; $x -lt ($dx + $dw); $x++) { $golemSheet.SetPixel($x, $y, $noseColor) }
+        }
+    }
+    $wardenSkin = Get-PngBytes $golemSheet
+} finally { $golemSheet.Dispose(); $wardenSheet.Dispose() }
 
 $breezeWindPath = 'blocks/mandown/breeze_wind'
 $breezeWindSource = Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/breeze/breeze_wind.png'
@@ -515,8 +596,8 @@ $page.Save($pageStream, [System.Drawing.Imaging.ImageFormat]::Png); $page.Dispos
 $fontPage = $pageStream.ToArray()
 
 # Modern totem sound: found through the 1.21 asset index (sounds are not in the client JAR).
-$versionJson = Get-Content -Raw ([System.IO.Path]::ChangeExtension((Resolve-Path $ClientJar), '.json')) | ConvertFrom-Json
-$assetIndex = Get-Content -Raw (Join-Path $AssetsDir "indexes\$($versionJson.assetIndex.id).json") | ConvertFrom-Json
+if (-not $AssetIndexId) { $AssetIndexId = (Get-Content -Raw ([System.IO.Path]::ChangeExtension((Resolve-Path $ClientJar), '.json')) | ConvertFrom-Json).assetIndex.id }
+$assetIndex = Get-Content -Raw (Join-Path $AssetsDir "indexes\$AssetIndexId.json") | ConvertFrom-Json
 $soundHash = $assetIndex.objects.'minecraft/sounds/item/totem/use_totem.ogg'.hash
 if (-not $soundHash) { throw 'use_totem.ogg not in the asset index; launch 1.21 once so the launcher downloads it' }
 $sound = [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($soundHash.Substring(0, 2))\$soundHash"))
@@ -524,7 +605,10 @@ $sound = [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($soundH
 $vanillaSounds = Get-Content -Raw (Join-Path $AssetsDir "objects\$($assetIndex.objects.'minecraft/sounds.json'.hash.Substring(0, 2))\$($assetIndex.objects.'minecraft/sounds.json'.hash)") | ConvertFrom-Json
 $extraSounds = @() # @(path in pack, bytes)
 $extraEvents = @()
-foreach ($map in @(
+$wardenSounds = foreach ($event in 'emerge', 'dig', 'listening', 'listening_angry', 'sniff', 'heartbeat', 'angry', 'roar', 'step', 'attack_impact', 'hurt', 'death', 'sonic_charge', 'sonic_boom') {
+    , @("mandown.warden.$event", "entity.warden.$event", "warden/$event", 'hostile')
+}
+foreach ($map in (@(
     @('mandown.mace.smash', 'item.mace.smash_ground', 'mace_smash', 'player'),
     @('mandown.mace.smash_heavy', 'item.mace.smash_ground_heavy', 'mace_smash_heavy', 'player'),
     @('mandown.wind_charge.burst', 'entity.wind_charge.wind_burst', 'wind_charge_burst', 'block'),
@@ -536,7 +620,7 @@ foreach ($map in @(
     @('mandown.breeze.death', 'entity.breeze.death', 'breeze_death', 'hostile'),
     @('mandown.breeze.deflect', 'entity.breeze.deflect', 'breeze_deflect', 'hostile'),
     @('mandown.breeze.wind_burst', 'entity.breeze.wind_burst', 'breeze_wind_burst', 'hostile')
-)) {
+) + $wardenSounds)) {
     $variants = @(foreach ($event in $map[1]) {
         $sounds = $vanillaSounds.$event.sounds
         if (-not $sounds) { throw "$event not in the 1.21 sounds.json" }
@@ -549,7 +633,7 @@ foreach ($map in @(
         $sourceName = $variant
         $entry = $name
         if ($variant -isnot [string]) {
-            if ($map[0] -ne 'mandown.wind_charge.burst' -and $map[0] -notlike 'mandown.breeze.*') {
+            if ($map[0] -ne 'mandown.wind_charge.burst' -and $map[0] -notlike 'mandown.breeze.*' -and $map[0] -notlike 'mandown.warden.*') {
                 throw "$($map[1]) variant $i has attributes; copy them before adding"
             }
             $sourceName = $variant.name
@@ -630,5 +714,7 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/models/item/cracked_brick_monster_egg.json', $breezeFigureModel),
     @("assets/minecraft/textures/$breezeFigurePath.png", $breezeFigureTexture),
     @("assets/minecraft/textures/$breezeFigureWindPath.png", $breezeFigureWindTexture),
-    @("assets/minecraft/textures/$breezeFigureWindPath.png.mcmeta", $breezeWindAnimation)
+    @("assets/minecraft/textures/$breezeFigureWindPath.png.mcmeta", $breezeWindAnimation),
+    @("$randomEntity/iron_golem.properties", $wardenSkinRule),
+    @("$randomEntity/iron_golem2.png", $wardenSkin)
 ))

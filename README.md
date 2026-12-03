@@ -79,6 +79,38 @@ The figure uses the 1.21.1 `BreezeModel` head (8 x 8 x 8 at U, V 0, 0) and brow 
 
 The head transform copies the 1.8.9 `TileEntityMobSpawnerRenderer`: the model leans back 30 degrees (`rotation [-30, 0, 0]`) about its centre, which sits `1.7578125 + (1.25/16) * -16.356 = 0.48` blocks above the stand's feet (vanilla pivots 0.4 above the cage floor). At scale 0.4 one model pixel is 1/32 block, so the 28-pixel figure is 0.875 blocks tall. Leaning, its feet end 0.07 and its head top 0.81 blocks above the spawner floor. The stand's feet stay inside the spawner block so the figure takes the cage's light, not the floor's.
 
+### Warden
+
+| Client | Warden mob | Sound and sonic effect |
+| --- | --- | --- |
+| OptiFine 1.8.9 HD U M5 with the pack | Iron golem model with the Warden skin | Warden pack sounds and particle rings |
+| Stock 1.8.9 with the pack | Vanilla iron golem | Warden pack sounds and particle rings |
+| 1.7.10 | Vanilla iron golem | Server's legacy fallback sounds and vanilla particle rings |
+| Without the pack | Vanilla iron golem | Server's legacy fallback sounds and vanilla particle rings |
+
+`assets/minecraft/optifine/random/entity/iron_golem.properties` selects `iron_golem2.png` (`skins.1=2`) only for `name.1=\u00a73\u00a7lWarden`. The server gives the boss the fixed custom name `§3§lWarden` with name visibility disabled. Ordinary golems and player name tags keep the vanilla texture because an anvil strips section signs.
+
+The build composites the 1.21.1 bioluminescent and heart layers over the Warden sheet and samples each 1.8.9 golem face with nearest-neighbour filtering. The chest includes both flattened rib planes. The heart is bright in the texture and still takes the golem's normal lighting.
+
+| Warden box face (U, V) | Iron golem box face (U, V) |
+| --- | --- |
+| Head (0, 32), all six faces | Head (0, 0), corresponding faces with the eyeless face at the front |
+| Head front, colour under the legacy nose | Nose (24, 0), all six faces in that colour |
+| Body (0, 0), top 17 rows of each side and both caps. The front includes the ribs from (90, 11), mirrored on the positive-X half | Main torso (0, 40), corresponding faces |
+| Body (0, 0), bottom four rows of each side and both caps | Waist (0, 70), corresponding faces |
+| Right and left arms (44, 50) and (0, 58), all six faces | Negative-X and positive-X arms (60, 21) and (60, 58), corresponding faces with hands at the lower ends |
+| Right and left legs (76, 48) and (76, 76), all six faces | Negative-X and positive-X legs (37, 0) and (60, 0), with U reversed and the side faces swapped for the mirrored positive-X leg |
+
+`sounds.json` adds these events under `mandown.warden.` in the Hostile Creatures category. Each uses all variants of the corresponding `entity.warden.*` event in 1.21.1, preserving variant volume, pitch and weight where present.
+
+| | | |
+| --- | --- | --- |
+| `emerge` | `dig` | `listening` |
+| `listening_angry` | `sniff` | `heartbeat` |
+| `angry` | `roar` | `step` |
+| `attack_impact` | `hurt` | `death` |
+| `sonic_charge` | `sonic_boom` | |
+
 ### GUI icons
 
 The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
@@ -89,8 +121,8 @@ The build packages the checked-in icon PNGs. From `resourcepack`, run `powershel
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v14/Mandown-pack.zip
-resource-pack-hash=c24d87c1910764552689a65d118946d67e15379e
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v15/Mandown-pack.zip
+resource-pack-hash=7772ee61462d6c412b5a2ee4eac6c3011354053c
 ```
 
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).
@@ -104,7 +136,7 @@ The build reads the Mojang item sprites and entity textures from the Java 1.21.1
 
 This writes `build\Mandown-pack.zip` and prints its SHA-1. The build is reproducible: the same inputs always give the same hash.
 
-The sound build uses the launcher's 1.21 asset index and requires FFmpeg on PATH. Use `-Ffmpeg` to specify an executable path.
+The sound build uses the launcher's 1.21 asset index and requires FFmpeg on PATH. Use `-Ffmpeg` to specify an executable path. The asset index id is read from the launcher's `versions.21.1.21.1.json`; if that file is missing, pass it directly with `-AssetIndexId 17` (17 is the 1.21.1 index).
 
 ## Releasing a new version
 1. Change `pack.png` or the build, then rebuild.
