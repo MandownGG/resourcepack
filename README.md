@@ -34,6 +34,21 @@ The server lowers the dropped-item visual by 0.35 blocks to centre the stock hea
 - `mandown.wind_charge.burst` (Blocks) uses all three Oggs from the Java 1.21 `entity.wind_charge.wind_burst` event unchanged, with each variant's 1.25 pitch multiplier.
 - `mandown.wind_charge.throw` (Neutral) uses `random/bow.ogg` from the Java 1.21 `entity.wind_charge.throw` event. The build resamples it to 2/3 playback rate, lowering pitch and stretching duration by 1.5×. This lets the pack reproduce pitches down to about 0.333, the low end of the 1.21 throw, despite the 1.8 client's 0.5 pitch floor.
 
+### Breeze
+
+CIT rules in `assets/minecraft/mcpatcher/cit/mandown/` give a blaze rod tagged `MandownCustomItem=BREEZE_ROD` the 1.21.1 Breeze Rod sprite. A damage-0 spawn egg tagged `MandownCustomItem=BREEZE_SPAWN_EGG` uses the 1.21.1 egg layers tinted with the Breeze colours `#AF94DF` (base) and `#9166DF` (overlay). The pack includes a combined sprite for OptiFine M5's single-layer egg model. Ordinary rods and eggs keep their vanilla textures. The Breeze spawner uses the vanilla cage icon.
+
+| Client | Breeze mob | Rod and egg | Sound |
+| --- | --- | --- | --- |
+| OptiFine 1.8.9 HD U M5 with the pack | Blaze model with Breeze textures, matched by the hidden name or the legacy colored name | Breeze sprites via CIT | Breeze pack sounds |
+| Stock 1.8.9 with the pack | Blaze with invisible name text on updated servers | Named blaze rod and white spawn egg | Breeze pack sounds |
+| 1.7.10 via ViaRewind with the pack | Blaze with invisible name text on updated servers | Breeze sprites where the client supports CIT root NBT, otherwise stock icons | Breeze pack sounds when the client loads the pack |
+| Without the pack | Blaze with the server-provided name | Named blaze rod and white spawn egg | Server's vanilla fallback sounds |
+
+The mob skin is under `optifine/random/entity/`. OptiFine matches the exact custom name `§r\uE7B0` or the older `§b§lBreeze`. The pack gives U+E7B0 a transparent Unicode page and zero width. The skin maps the 1.21.1 Breeze head and rods onto the 1.8.9 Blaze UVs. The Blaze model has no separate brow or wind geometry.
+
+`sounds.json` adds `shoot`, `charge`, `idle`, `hurt`, `death`, `deflect` and `wind_burst` under `mandown.breeze.`, all in the Hostile Creatures category. Idle includes both ground and air variants. The burst uses the 1.21.1 Breeze wind-charge projectile's `entity.breeze.wind_burst` event. The source Oggs are already mono.
+
 ### GUI icons
 
 The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
@@ -51,10 +66,10 @@ resource-pack-hash=53ae8747bcc4f2c5e992dcc3924fc7668627c55d
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).
 
 ## Building
-The build reads the Mojang sprites and Wind Charge entity texture from a Java 1.21 client JAR:
+The build reads the Mojang item sprites and entity textures from the Java 1.21.1 client JAR.
 
 ```powershell
-powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar"
+.\build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21.1\1.21.1.jar"
 ```
 
 This writes `build\Mandown-pack.zip` and prints its SHA-1. The build is reproducible: the same inputs always give the same hash.

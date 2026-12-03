@@ -1,6 +1,6 @@
 # Builds the Mandown legacy (1.7.10 / 1.8.9) resource pack.
 # Mojang art is read from a Java 1.21 client JAR.
-# Usage: powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar" [-OutDir build]
+# Usage: powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21.1\1.21.1.jar" [-OutDir build]
 #   (also reads the 1.8.9 JAR for the vanilla glyph widths and the 1.21 sound from the launcher's assets folder)
 #
 # Mandown-pack.zip:
@@ -13,7 +13,7 @@
 #     stuck as the missing texture after the pack unloads (1.7/1.8 bug). A plain textures/font copy covers clients without OptiFine. Holds the 1.11+ totem animation (40 frames, rising and sinking variants)
 #     plus spacers (any client). HCF sends one per tick as a title. No vanilla character changes.
 #   - Rescue sound: the new sound event mandown.totem.use is the 1.21 totem sound. Vanilla sounds are untouched.
-#   - Mace sounds: mandown.mace.smash / mandown.mace.smash_heavy = every variant of the 1.21 item.mace.smash_ground / smash_ground_heavy.
+#   - Mace sounds: mandown.mace.smash / mandown.mace.smash_heavy = every variant of the 1.21 item.mace.smash_ground / smash_ground_heavy, +8 dB with a limiter.
 param(
     [Parameter(Mandatory = $true)][string]$ClientJar,
     [string]$LegacyJar,
@@ -51,6 +51,14 @@ function Text([string]$s) {
     return , [System.Text.Encoding]::ASCII.GetBytes($escaped)
 }
 
+function Get-PngBytes([System.Drawing.Bitmap]$bitmap) {
+    $stream = [System.IO.MemoryStream]::new()
+    try {
+        $bitmap.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
+        return , $stream.ToArray()
+    } finally { $stream.Dispose() }
+}
+
 function Write-Pack([string]$path, [object[]]$files) {
     if (Test-Path $path) { Remove-Item $path }
     $zip = [System.IO.Compression.ZipFile]::Open($path, 'Create')
@@ -74,6 +82,73 @@ $icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
 $cit = 'assets/minecraft/mcpatcher/cit/mandown'
 $windItem = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/wind_charge.png'
 $windRule = Text "type=item`nitems=minecraft:snowball`nnbt.MandownCustomItem=WIND_CHARGE`ntexture=wind_charge`nweight=10`n"
+$breezeRod = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/breeze_rod.png'
+$breezeRodRule = Text "type=item`nitems=minecraft:blaze_rod`nnbt.MandownCustomItem=BREEZE_ROD`ntexture=breeze_rod`nweight=10`n"
+# M5 builds a single layer for spawn egg CIT. MCPatcher can use the individual icon overrides.
+$breezeEggRule = Text @'
+type=item
+items=minecraft:spawn_egg
+damage=0
+nbt.MandownCustomItem=BREEZE_SPAWN_EGG
+texture=breeze_spawn_egg
+texture.spawn_egg=breeze_spawn_egg_base
+texture.spawn_egg_overlay=breeze_spawn_egg_overlay
+weight=10
+'@
+$eggComposite = [System.Drawing.Bitmap]::new(16, 16)
+$eggGraphics = [System.Drawing.Graphics]::FromImage($eggComposite)
+try {
+    $breezeEggLayers = foreach ($layer in @(
+        @('spawn_egg', 'base', 11506911),
+        @('spawn_egg_overlay', 'overlay', 9529055)
+    )) {
+        $source = Read-JarEntry $ClientJar "assets/minecraft/textures/item/$($layer[0]).png"
+        $sourceStream = [System.IO.MemoryStream]::new($source)
+        $sprite = [System.Drawing.Bitmap]::new($sourceStream)
+        $tinted = [System.Drawing.Bitmap]::new(16, 16)
+        try {
+            if ($sprite.Width -ne 16 -or $sprite.Height -ne 16) {
+                throw "$($layer[0]).png must be 16x16 to match the legacy egg icon"
+            }
+            $color = [System.Drawing.Color]::FromArgb($layer[2])
+            for ($y = 0; $y -lt 16; $y++) {
+                for ($x = 0; $x -lt 16; $x++) {
+                    $pixel = $sprite.GetPixel($x, $y)
+                    $tinted.SetPixel($x, $y, [System.Drawing.Color]::FromArgb($pixel.A,
+                        [Math]::Floor($pixel.R * $color.R / 255),
+                        [Math]::Floor($pixel.G * $color.G / 255),
+                        [Math]::Floor($pixel.B * $color.B / 255)))
+                }
+            }
+            $eggGraphics.DrawImageUnscaled($tinted, 0, 0)
+            , @("$cit/breeze_spawn_egg_$($layer[1]).png", (Get-PngBytes $tinted))
+        } finally { $tinted.Dispose(); $sprite.Dispose(); $sourceStream.Dispose() }
+    }
+    $breezeEgg = Get-PngBytes $eggComposite
+} finally { $eggGraphics.Dispose(); $eggComposite.Dispose() }
+
+$randomEntity = 'assets/minecraft/optifine/random/entity'
+$breezeSkinRule = Text "skins.1=2`nname.1=$([char]0xA7)r$([char]0xE7B0)`nskins.2=2`nname.2=$([char]0xA7)b$([char]0xA7)lBreeze`n"
+$breezeSkinSource = Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/breeze/breeze.png'
+$breezeSkinStream = [System.IO.MemoryStream]::new($breezeSkinSource)
+$breezeSprite = [System.Drawing.Bitmap]::new($breezeSkinStream)
+$blazeSkin = [System.Drawing.Bitmap]::new(64, 32)
+try {
+    if ($breezeSprite.Width -ne 32 -or $breezeSprite.Height -ne 32) {
+        throw 'Breeze entity texture must be 32x32 to match the model UVs'
+    }
+    # BreezeModel (fut, 1.21.1) and ModelBlaze (baw, 1.8.9) share the same box UV layout.
+    # Copy strips as (source V, destination V, width, height), with U=0 for both.
+    foreach ($rect in @(@(0, 0, 32, 16), @(17, 16, 8, 10))) {
+        for ($y = 0; $y -lt $rect[3]; $y++) {
+            for ($x = 0; $x -lt $rect[2]; $x++) {
+                $blazeSkin.SetPixel($x, ($rect[1] + $y), $breezeSprite.GetPixel($x, ($rect[0] + $y)))
+            }
+        }
+    }
+    $breezeSkin = Get-PngBytes $blazeSkin
+} finally { $blazeSkin.Dispose(); $breezeSprite.Dispose(); $breezeSkinStream.Dispose() }
+
 $windEntityRule = Text "type=item`nitems=skull`ndamage=3`nnbt.MandownVisual=WIND_CHARGE`nmodel=mandown_wind_charge_entity`n"
 # ModelBox face rectangles in a 64x64 frame, expressed in JSON UV units (pixels / 4).
 # Ground scale cancels the two legacy 0.5 scales. The center is 16 model units below the pivot.
@@ -228,6 +303,9 @@ $g = [System.Drawing.Graphics]::FromImage($page)
 $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
 $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
 $glyphSizes = Read-JarEntry $LegacyJar 'assets/minecraft/font/glyph_sizes.bin'
+$glyphSizes[0xE7B0] = [byte]0
+$breezeNamePage = [System.Drawing.Bitmap]::new(256, 256, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+try { $breezeNameGlyph = Get-PngBytes $breezeNamePage } finally { $breezeNamePage.Dispose() }
 for ($variant = 0; $variant -lt 2; $variant++) {
     $direction = if ($variant -eq 0) { -1 } else { 1 } # -1 = up on screen
     for ($t = 0; $t -lt $frameCount; $t++) {
@@ -267,7 +345,7 @@ $assetIndex = Get-Content -Raw (Join-Path $AssetsDir "indexes\$($versionJson.ass
 $soundHash = $assetIndex.objects.'minecraft/sounds/item/totem/use_totem.ogg'.hash
 if (-not $soundHash) { throw 'use_totem.ogg not in the asset index; launch 1.21 once so the launcher downloads it' }
 $sound = [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($soundHash.Substring(0, 2))\$soundHash"))
-# Mace and Wind Charge sound variants are listed in the asset index's 1.21 sounds.json.
+# Mace, Wind Charge and Breeze variants are listed in the asset index's 1.21 sounds.json.
 $vanillaSounds = Get-Content -Raw (Join-Path $AssetsDir "objects\$($assetIndex.objects.'minecraft/sounds.json'.hash.Substring(0, 2))\$($assetIndex.objects.'minecraft/sounds.json'.hash)") | ConvertFrom-Json
 $extraSounds = @() # @(path in pack, bytes)
 $extraEvents = @()
@@ -275,10 +353,20 @@ foreach ($map in @(
     @('mandown.mace.smash', 'item.mace.smash_ground', 'mace_smash', 'player'),
     @('mandown.mace.smash_heavy', 'item.mace.smash_ground_heavy', 'mace_smash_heavy', 'player'),
     @('mandown.wind_charge.burst', 'entity.wind_charge.wind_burst', 'wind_charge_burst', 'block'),
-    @('mandown.wind_charge.throw', 'entity.wind_charge.throw', 'wind_charge_throw', 'neutral')
+    @('mandown.wind_charge.throw', 'entity.wind_charge.throw', 'wind_charge_throw', 'neutral'),
+    @('mandown.breeze.shoot', 'entity.breeze.shoot', 'breeze_shoot', 'hostile'),
+    @('mandown.breeze.charge', 'entity.breeze.charge', 'breeze_charge', 'hostile'),
+    @('mandown.breeze.idle', @('entity.breeze.idle_ground', 'entity.breeze.idle_air'), 'breeze_idle', 'hostile'),
+    @('mandown.breeze.hurt', 'entity.breeze.hurt', 'breeze_hurt', 'hostile'),
+    @('mandown.breeze.death', 'entity.breeze.death', 'breeze_death', 'hostile'),
+    @('mandown.breeze.deflect', 'entity.breeze.deflect', 'breeze_deflect', 'hostile'),
+    @('mandown.breeze.wind_burst', 'entity.breeze.wind_burst', 'breeze_wind_burst', 'hostile')
 )) {
-    $variants = $vanillaSounds.($map[1]).sounds
-    if (-not $variants) { throw "$($map[1]) not in the 1.21 sounds.json" }
+    $variants = @(foreach ($event in $map[1]) {
+        $sounds = $vanillaSounds.$event.sounds
+        if (-not $sounds) { throw "$event not in the 1.21 sounds.json" }
+        $sounds
+    })
     $names = @()
     for ($i = 0; $i -lt $variants.Count; $i++) {
         $variant = $variants[$i]
@@ -286,7 +374,9 @@ foreach ($map in @(
         $sourceName = $variant
         $entry = $name
         if ($variant -isnot [string]) {
-            if ($map[0] -ne 'mandown.wind_charge.burst') { throw "$($map[1]) variant $i has attributes; copy them before adding" }
+            if ($map[0] -ne 'mandown.wind_charge.burst' -and $map[0] -notlike 'mandown.breeze.*') {
+                throw "$($map[1]) variant $i has attributes; copy them before adding"
+            }
             $sourceName = $variant.name
             $entry = [ordered]@{ name = $name }
             # Legacy sound entries have no attenuation_distance field.
@@ -297,14 +387,22 @@ foreach ($map in @(
         $h = $assetIndex.objects."minecraft/sounds/$sourceName.ogg".hash
         if (-not $h) { throw "$sourceName.ogg not in the asset index" }
         $sourcePath = Join-Path $AssetsDir "objects\$($h.Substring(0, 2))\$h"
+        $filter = $null
         if ($map[0] -eq 'mandown.wind_charge.throw') {
             # Keep the 1.21 bow's 20,070 samples at 44.1 kHz. FFmpeg can decode past its final Ogg granule.
+            $filter = 'atrim=end_sample=20070,asetrate=44100*2/3,aresample=44100'
+        } elseif ($map[0] -like 'mandown.mace.*') {
+            # Cody (2026-12-03): the smash must be the loudest thing in a fight. The 1.8 client caps volume at 1.0,
+            # so the files themselves get +8 dB with a limiter (the 1.21 originals already peak near 0 dB).
+            $filter = 'volume=8dB,alimiter=limit=0.95:attack=1:release=50:level=disabled'
+        }
+        if ($filter) {
             $encoded = Join-Path $PSScriptRoot ([System.IO.Path]::GetRandomFileName())
             try {
                 & $ffmpegCommand.Source -nostdin -loglevel error -fflags +bitexact -i $sourcePath `
-                    -af 'atrim=end_sample=20070,asetrate=44100*2/3,aresample=44100' -ac 1 -c:a libvorbis -flags:a +bitexact `
+                    -af $filter -ac 1 -c:a libvorbis -flags:a +bitexact `
                     -fflags +bitexact -serial_offset 1 -f ogg $encoded
-                if ($LASTEXITCODE -ne 0) { throw "FFmpeg failed to resample $sourceName.ogg (exit $LASTEXITCODE)" }
+                if ($LASTEXITCODE -ne 0) { throw "FFmpeg failed to encode $sourceName.ogg (exit $LASTEXITCODE)" }
                 $bytes = [System.IO.File]::ReadAllBytes($encoded)
             } finally {
                 if (Test-Path -LiteralPath $encoded) { Remove-Item -LiteralPath $encoded }
@@ -333,9 +431,18 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/mcpatcher/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/textures/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/font/glyph_sizes.bin', $glyphSizes),
+    @('assets/minecraft/font/glyph_E7.png', $breezeNameGlyph),
+    # Both legacy clients look up Unicode pages under textures/font.
+    @('assets/minecraft/textures/font/unicode_page_e7.png', $breezeNameGlyph),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
-) + $extraSounds + $guiFiles + @(
+) + $extraSounds + $guiFiles + $breezeEggLayers + @(
+    @("$cit/breeze_rod.properties", $breezeRodRule),
+    @("$cit/breeze_rod.png", $breezeRod),
+    @("$cit/breeze_spawn_egg.properties", $breezeEggRule),
+    @("$cit/breeze_spawn_egg.png", $breezeEgg),
+    @("$randomEntity/blaze.properties", $breezeSkinRule),
+    @("$randomEntity/blaze2.png", $breezeSkin),
     @("$cit/wind_charge.properties", $windRule),
     @("$cit/wind_charge.png", $windItem),
     @("$cit/wind_charge_entity.properties", $windEntityRule),
