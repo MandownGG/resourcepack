@@ -249,9 +249,27 @@ try {
     $breezeFigureTexture = Get-PngBytes $figureTexture
 } finally { $figureTexture.Dispose(); $figureEyes.Dispose(); $figureSheet.Dispose(); $figureEyesStream.Dispose(); $figureStream.Dispose() }
 
+# Figure wind: the animated strip, tinted Breeze blue and about twice as opaque so it reads at cage size.
+$breezeFigureWindPath = 'blocks/mandown/breeze_figure_wind'
+$figureWindStream = [System.IO.MemoryStream]::new($breezeWindTexture)
+$figureWindSource = [System.Drawing.Bitmap]::new($figureWindStream)
+$figureWind = [System.Drawing.Bitmap]::new($figureWindSource.Width, $figureWindSource.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+try {
+    for ($y = 0; $y -lt $figureWindSource.Height; $y++) {
+        for ($x = 0; $x -lt $figureWindSource.Width; $x++) {
+            $c = $figureWindSource.GetPixel($x, $y)
+            if ($c.A -gt 0) {
+                $figureWind.SetPixel($x, $y, [System.Drawing.Color]::FromArgb([Math]::Min(255, $c.A * 2), [int]($c.R * 0.78), [int]($c.G * 0.86), $c.B))
+            }
+        }
+    }
+    $breezeFigureWindTexture = Get-PngBytes $figureWind
+} finally { $figureWind.Dispose(); $figureWindSource.Dispose(); $figureWindStream.Dispose() }
+
 # Entity box (min corner x, y, z with Y down and the feet at y=24; size w, h, d; texture U, V) to an item cuboid.
 # Item = (8 + x, 16 - y, 8 - z), the same flip as the wind model above, and ModelBox face UVs.
-function Get-FigureBox($x, $y, $z, $w, $h, $d, $u, $v, [string]$texture, [int]$sheetSize) {
+# Optional rotation: @(axis, angle, entity pivot x, y, z). The Y/Z flip keeps X angles and negates Z angles.
+function Get-FigureBox($x, $y, $z, $w, $h, $d, $u, $v, [string]$texture, [int]$sheetSize, [bool]$shade = $true, $rotation = $null) {
     $boxUvs = [ordered]@{
         west  = @($u, ($v + $d), ($u + $d), ($v + $d + $h))
         south = @(($u + $d), ($v + $d), ($u + $d + $w), ($v + $d + $h))
@@ -264,36 +282,42 @@ function Get-FigureBox($x, $y, $z, $w, $h, $d, $u, $v, [string]$texture, [int]$s
     foreach ($face in $boxUvs.Keys) {
         $faces[$face] = [ordered]@{ uv = @($boxUvs[$face] | ForEach-Object { $_ * 16 / $sheetSize }); texture = "#$texture" }
     }
-    [ordered]@{
+    $element = [ordered]@{
         from = @((8 + $x), (16 - $y - $h), (8 - $z - $d))
         to = @((8 + $x + $w), (16 - $y), (8 - $z))
-        shade = $false
-        faces = $faces
+        shade = $shade
     }
+    if ($rotation) {
+        $axis, $angle, $px, $py, $pz = $rotation
+        $element.rotation = [ordered]@{ origin = @((8 + $px), (16 - $py), (8 - $pz)); axis = $axis; angle = $(if ($axis -eq 'z') { -$angle } else { $angle }) }
+    }
+    $element.faces = $faces
+    $element
 }
-# BreezeModel (fut, 1.21.1): head and brow at pivot y=4. The three tilted rods are simplified to upright rods
-# at radius 4.5 (item elements only rotate on one axis in 22.5 degree steps).
+# BreezeModel (fut, 1.21.1): head and brow at pivot y=4, shaded like an entity. Rod 3 keeps its real 22.5 degree
+# lean (pivot (0, 5, -3)); rods 1 and 2 copy that inward lean on Z, since item elements rotate on one axis only.
 $breezeFigureElements = @(
     (Get-FigureBox -4 -4 -4 8 8 8 0 0 'breeze' 32),
     (Get-FigureBox -5 -1 -4.2 10 3 4 4 24 'breeze' 32),
-    (Get-FigureBox -1 5 -5.5 2 8 2 0 17 'breeze' 32),
-    (Get-FigureBox 2.9 5 1.25 2 8 2 0 17 'breeze' 32),
-    (Get-FigureBox -4.9 5 1.25 2 8 2 0 17 'breeze' 32)
+    (Get-FigureBox -1 5 -6 2 8 2 0 17 'breeze' 32 $true @('x', 22.5, 0, 5, -3)),
+    (Get-FigureBox 3.2 5 1.5 2 8 2 0 17 'breeze' 32 $true @('z', 22.5, 4.2, 5, 2.5)),
+    (Get-FigureBox -5.2 5 1.5 2 8 2 0 17 'breeze' 32 $true @('z', -22.5, -4.2, 5, 2.5))
 ) + @(foreach ($box in @(
     @(5, 7, 24, 1, 83), @(12, 6, 17, 74, 28), @(8, 6, 17, 78, 32), @(5, 6, 17, 49, 71),
     @(18, 8, 11, 0, 0), @(12, 8, 11, 6, 6), @(5, 8, 11, 105, 57)
 )) {
     $width, $height, $pivotY, $u0, $v0 = $box
-    Get-FigureBox (-$width / 2) ($pivotY - $height) (-$width / 2) $width $height $width $u0 $v0 'wind' $windSize
+    Get-FigureBox (-$width / 2) ($pivotY - $height) (-$width / 2) $width $height $width $u0 $v0 'wind' $windSize $false
 })
 $breezeFigureModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
     ambientocclusion = $false
-    textures = [ordered]@{ particle = $breezeFigurePath; breeze = $breezeFigurePath; wind = $breezeWindPath }
+    textures = [ordered]@{ particle = $breezeFigurePath; breeze = $breezeFigurePath; wind = $breezeFigureWindPath }
     elements = $breezeFigureElements
     display = [ordered]@{
-        # Model Y m renders 1.7578125 + (1.25/16) * (-16.388 + 0.35 * (m - 8)) blocks above the stand's feet:
-        # the feet (m=-8) at 0.04 and the head top (m=20) at 0.806, about a 1.8.9 cage mob's height (scale 0.4375).
-        head = [ordered]@{ translation = @(0, -16.388, 0); scale = @(0.35, 0.35, 0.35) }
+        # Like TileEntityMobSpawnerRenderer: lean back 30 degrees about a pivot 0.48 above the stand's feet (the model
+        # centre, 1.7578125 + (1.25/16) * -16.356), scale 0.4 (1 model pixel = 1/32 block, 0.875 blocks tall).
+        # The feet (m=-8) end 0.07 and the head top (m=20) 0.81 above the spawner floor.
+        head = [ordered]@{ rotation = @(-30, 0, 0); translation = @(0, -16.356, 0); scale = @(0.4, 0.4, 0.4) }
         gui = [ordered]@{ rotation = @(20, 30, 0); translation = @(0, 0.5, 0); scale = @(0.5, 0.5, 0.5) }
         thirdperson = [ordered]@{ rotation = @(10, -45, 170); translation = @(0, -1, -3); scale = @(0.3, 0.3, 0.3) }
         firstperson = [ordered]@{ rotation = @(0, -45, 0); translation = @(0, 4, 0); scale = @(0.5, 0.5, 0.5) }
@@ -604,5 +628,7 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @("assets/minecraft/textures/$breezeWindPath.png", $breezeWindTexture),
     @("assets/minecraft/textures/$breezeWindPath.png.mcmeta", $breezeWindAnimation),
     @('assets/minecraft/models/item/cracked_brick_monster_egg.json', $breezeFigureModel),
-    @("assets/minecraft/textures/$breezeFigurePath.png", $breezeFigureTexture)
+    @("assets/minecraft/textures/$breezeFigurePath.png", $breezeFigureTexture),
+    @("assets/minecraft/textures/$breezeFigureWindPath.png", $breezeFigureWindTexture),
+    @("assets/minecraft/textures/$breezeFigureWindPath.png.mcmeta", $breezeWindAnimation)
 ))
