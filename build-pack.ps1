@@ -128,7 +128,7 @@ try {
 } finally { $eggGraphics.Dispose(); $eggComposite.Dispose() }
 
 $randomEntity = 'assets/minecraft/optifine/random/entity'
-$breezeSkinRule = Text "skins.1=2`nname.1=$([char]0xA7)r$([char]0xE7B0)`nskins.2=2`nname.2=$([char]0xA7)b$([char]0xA7)lBreeze`n"
+$breezeSkinRule = Text "skins.1=2`nname.1=$([char]0xA7)r$([char]0xE7B0)`nskins.2=2`nname.2=$([char]0xA7)b$([char]0xA7)lBreeze`nskins.3=2`nname.3=pattern:$([char]0xA7)r$([char]0xE7B0)*`n" # rule 3: stacked Breezes (hidden glyph + count)
 $breezeSkinSource = Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/breeze/breeze.png'
 $breezeSkinStream = [System.IO.MemoryStream]::new($breezeSkinSource)
 $breezeSprite = [System.Drawing.Bitmap]::new($breezeSkinStream)
@@ -148,6 +148,85 @@ try {
     }
     $breezeSkin = Get-PngBytes $blazeSkin
 } finally { $blazeSkin.Dispose(); $breezeSprite.Dispose(); $breezeSkinStream.Dispose() }
+
+$breezeWindPath = 'blocks/mandown/breeze_wind'
+$breezeWindSource = Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/breeze/breeze_wind.png'
+$windStream = [System.IO.MemoryStream]::new($breezeWindSource)
+$windSprite = [System.Drawing.Bitmap]::new($windStream)
+try {
+    $windSize = 128
+    if ($windSprite.Width -ne $windSize -or $windSprite.Height -ne $windSize) {
+        throw 'Breeze wind texture must be 128x128 to match the model UVs'
+    }
+    $windFrameCount = 50
+    $windStrip = [System.Drawing.Bitmap]::new($windSize, ($windSize * $windFrameCount))
+    try {
+        # Positive U sampling moves the image to the left. Round to whole texels to keep the original RGBA.
+        for ($frame = 0; $frame -lt $windFrameCount; $frame++) {
+            $shift = [int][Math]::Round($frame * $windSize / $windFrameCount)
+            for ($y = 0; $y -lt $windSize; $y++) {
+                for ($x = 0; $x -lt $windSize; $x++) {
+                    $windStrip.SetPixel($x, ($frame * $windSize + $y), $windSprite.GetPixel((($x + $shift) % $windSize), $y))
+                }
+            }
+        }
+        $breezeWindTexture = Get-PngBytes $windStrip
+    } finally { $windStrip.Dispose() }
+} finally { $windSprite.Dispose(); $windStream.Dispose() }
+$breezeWindAnimation = Text '{"animation":{"frametime":1,"interpolate":false}}'
+
+# BreezeModel (fut): width/depth, height, cumulative Y pivot, texture U, texture V.
+# shortcut: fixed rest pose, use an entity renderer if individual parts need to move.
+$breezeWindElements = foreach ($box in @(
+    @(5, 7, 24, 1, 83),
+    @(12, 6, 17, 74, 28),
+    @(8, 6, 17, 78, 32),
+    @(5, 6, 17, 49, 71),
+    @(18, 8, 11, 0, 0),
+    @(12, 8, 11, 6, 6),
+    @(5, 8, 11, 105, 57)
+)) {
+    $width, $height, $pivotY, $u0, $v0 = $box
+    $radius = $width / 2
+    $baseY = 11.5 - $pivotY
+    $u1 = $u0 + $width
+    $u2 = $u1 + $width
+    $u3 = $u2 + $width
+    $u4 = $u3 + $width
+    $v1 = $v0 + $width
+    $v2 = $v1 + $height
+    # Entity-to-item coordinates flip Y and Z, exchanging up/down and north/south.
+    $boxUvs = [ordered]@{
+        west  = @($u0, $v1, $u1, $v2)
+        south = @($u1, $v1, $u2, $v2)
+        east  = @($u2, $v1, $u3, $v2)
+        north = @($u3, $v1, $u4, $v2)
+        up    = @($u1, $v0, $u2, $v1)
+        down  = @($u2, $v1, $u3, $v0)
+    }
+    $faces = [ordered]@{}
+    foreach ($face in $boxUvs.Keys) {
+        $faces[$face] = [ordered]@{ uv = @($boxUvs[$face] | ForEach-Object { $_ * 16 / $windSize }); texture = '#wind' }
+    }
+    [ordered]@{
+        from = @((8 - $radius), $baseY, (8 - $radius))
+        to = @((8 + $radius), ($baseY + $height), (8 + $radius))
+        shade = $false
+        faces = $faces
+    }
+}
+$breezeWindModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
+    ambientocclusion = $false
+    textures = [ordered]@{ particle = $breezeWindPath; wind = $breezeWindPath }
+    elements = $breezeWindElements
+    display = [ordered]@{
+        # 1.25 * head scale 0.8 gives one block per 16 model pixels. See README for the Y offset.
+        head = [ordered]@{ translation = @(0, -23.3672, 0); scale = @(0.8, 0.8, 0.8) }
+        gui = [ordered]@{ rotation = @(20, 30, 0); translation = @(1.1, 6, 1.9); scale = @(0.64, 0.64, 0.64) }
+        thirdperson = [ordered]@{ rotation = @(10, -45, 170); translation = @(0, -2.1, -3.7); scale = @(0.375, 0.375, 0.375) }
+        firstperson = [ordered]@{ rotation = @(0, -45, 0); translation = @(0, 6, 0); scale = @(0.6, 0.6, 0.6) }
+    }
+}))
 
 $windEntityRule = Text "type=item`nitems=skull`ndamage=3`nnbt.MandownVisual=WIND_CHARGE`nmodel=mandown_wind_charge_entity`n"
 # ModelBox face rectangles in a 64x64 frame, expressed in JSON UV units (pixels / 4).
@@ -448,5 +527,8 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @("$cit/wind_charge_entity.properties", $windEntityRule),
     @("$cit/mandown_wind_charge_entity.json", $windEntityModel),
     @('assets/minecraft/textures/items/mandown_wind_charge_entity.png', $windEntityTexture),
-    @('assets/minecraft/textures/items/mandown_wind_charge_entity.png.mcmeta', $windEntityAnimation)
+    @('assets/minecraft/textures/items/mandown_wind_charge_entity.png.mcmeta', $windEntityAnimation),
+    @('assets/minecraft/models/item/chiseled_brick_monster_egg.json', $breezeWindModel),
+    @("assets/minecraft/textures/$breezeWindPath.png", $breezeWindTexture),
+    @("assets/minecraft/textures/$breezeWindPath.png.mcmeta", $breezeWindAnimation)
 ))

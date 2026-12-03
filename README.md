@@ -49,6 +49,28 @@ The mob skin is under `optifine/random/entity/`. OptiFine matches the exact cust
 
 `sounds.json` adds `shoot`, `charge`, `idle`, `hurt`, `death`, `deflect` and `wind_burst` under `mandown.breeze.`, all in the Hostile Creatures category. Idle includes both ground and air variants. The burst uses the 1.21.1 Breeze wind-charge projectile's `entity.breeze.wind_burst` event. The source Oggs are already mono.
 
+### Breeze wind (prototype)
+
+A client-only invisible, full-size marker armor stand rides the 1.8 Blaze with a zero head pose and wears `minecraft:monster_egg` damage 5 in its head slot. The vanilla 1.8.9 item model is `models/item/chiseled_brick_monster_egg.json`. It uses `textures/blocks/mandown/breeze_wind.png` and its `.png.mcmeta` from the block atlas. The override also applies when staff hold or inspect that metadata variant and requires no CIT.
+
+The seven cuboids come from the 1.21.1 `BreezeModel` (`fut`). `wind_body` has no cubes and starts at `(0, 0, 0)`. The child pivots are relative to their parents. The item keeps the rest geometry at one model unit per source pixel.
+
+| Part | Local pivot | Cube origin in part | Cube size | Texture offset (U, V) |
+| --- | --- | --- | --- | --- |
+| wind_bottom | (0, 24, 0) | (-2.5, -7, -2.5) | 5 x 7 x 5 | (1, 83) |
+| wind_mid | (0, -7, 0) | (-6, -6, -6) | 12 x 6 x 12 | (74, 28) |
+| wind_mid | (0, -7, 0) | (-4, -6, -4) | 8 x 6 x 8 | (78, 32) |
+| wind_mid | (0, -7, 0) | (-2.5, -6, -2.5) | 5 x 6 x 5 | (49, 71) |
+| wind_top | (0, -6, 0) | (-9, -8, -9) | 18 x 8 x 18 | (0, 0) |
+| wind_top | (0, -6, 0) | (-6, -8, -6) | 12 x 8 x 12 | (6, 6) |
+| wind_top | (0, -6, 0) | (-2.5, -8, -2.5) | 5 x 8 x 5 | (105, 57) |
+
+After adding the parent pivots, a source vertex `(x, y, z)` becomes `(8+x, 11.5-y, 8-z)` in the item. For each square footprint of width `w` and height `h`, let `u0..u4 = U + (0,w,2w,3w,4w)` and `v0..v2 = V + (0,w,w+h)`. The item faces west, south, east and north use successive U intervals with V from `v1` to `v2`. Up uses `[u1,v0,u2,v1]` and down uses `[u2,v1,u3,v0]`. Divide all four coordinates by 8 to convert the 128-pixel sheet to Minecraft's 0..16 UV units.
+
+The 1.21.1 wind layer (`gnu`) adds `((tickCount + partialTick) * 0.02) % 1` to U and zero to V. The original texture is 128 x 128. The atlas strip stores 50 square frames at one tick each, preserving source RGBA with wraparound sampling from `(x + round(128 * frame / 50)) % 128`. The loop is 50 ticks (2.5 s at 20 TPS), with crisp 2- or 3-pixel steps. Instances share the atlas animation phase and use a fixed pose.
+
+For 1.8.9, the mount adds `1.8 * 0.75 = 1.35` blocks above the Blaze's feet. The living renderer adds `1.5078125` and the full-size stand's head pivot is `(0, 0, 0)`. LayerCustomHead's ItemBlock translation is `-0.25` in model Y, which adds `0.25` in world Y. Its signed 0.625 scale makes item Y point up after the living renderer's inversion. The held-item renderer scales 3D models by 2 before applying the display transform, and RenderItem centers the baked geometry at `(8, 8, 8)`. Thus model Y `m` renders at `3.1078125 + (1.25/16) * (-23.3672 + 0.8 * (m - 8))` blocks above the Blaze's feet. The bottom at `m = -12.5` is 0.001 blocks up and the top at `m = 8.5` is 1.3135 blocks up, matching the native resting wind height. Lowering the baked cuboids within the allowed -16..32 element range keeps the head translation within the 1.8.9 parser's +/-24-pixel clamp and the head scale within its +/-4 clamp.
+
 ### GUI icons
 
 The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
