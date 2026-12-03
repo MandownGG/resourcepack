@@ -136,7 +136,7 @@ The build reads the Mojang item sprites and entity textures from the Java 1.21.1
 
 This writes `build\Mandown-pack.zip` and prints its SHA-1. The build is reproducible: the same inputs always give the same hash.
 
-The sound build uses the launcher's 1.21 asset index and requires FFmpeg on PATH. Use `-Ffmpeg` to specify an executable path. The asset index id is read from the launcher's `versions.21.1.21.1.json`; if that file is missing, pass it directly with `-AssetIndexId 17` (17 is the 1.21.1 index).
+The sound build uses the launcher's 1.21 asset index and requires FFmpeg on PATH. Use `-Ffmpeg` to specify an executable path. The asset index id is read from the launcher's `versions\1.21.1\1.21.1.json`; if that file is missing, pass it directly with `-AssetIndexId 17` (17 is the 1.21.1 index).
 
 ## Releasing a new version
 1. Change `pack.png` or the build, then rebuild.
