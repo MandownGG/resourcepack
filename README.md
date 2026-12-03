@@ -71,6 +71,14 @@ The 1.21.1 wind layer (`gnu`) adds `((tickCount + partialTick) * 0.02) % 1` to U
 
 For 1.8.9, the mount adds `1.8 * 0.75 = 1.35` blocks above the Blaze's feet. The living renderer adds `1.5078125` and the full-size stand's head pivot is `(0, 0, 0)`. LayerCustomHead's ItemBlock translation is `-0.25` in model Y, which adds `0.25` in world Y. Its signed 0.625 scale makes item Y point up after the living renderer's inversion. The held-item renderer scales 3D models by 2 before applying the display transform, and RenderItem centers the baked geometry at `(8, 8, 8)`. Thus model Y `m` renders at `3.1078125 + (1.25/16) * (-23.3672 + 0.8 * (m - 8))` blocks above the Blaze's feet. The bottom at `m = -12.5` is 0.001 blocks up and the top at `m = 8.5` is 1.3135 blocks up, matching the native resting wind height. Lowering the baked cuboids within the allowed -16..32 element range keeps the head translation within the 1.8.9 parser's +/-24-pixel clamp and the head scale within its +/-4 clamp.
 
+### Breeze spawner cage (pack-v13)
+
+For the same viewers as the wind swirl (1.8 with the pack), VibeSpigot sends Breeze spawners with `EntityId` `MandownBreezeCage`. The 1.8.9 client knows no such entity, so the cage renders no mob (flames and smoke stay). A client-only invisible, full-size marker armor stand at the spawner's centre, feet 0.02 above the spawner floor, wears `minecraft:monster_egg` damage 4 in its head slot and turns about 80 degrees a second while the viewer is within 16 blocks. The vanilla 1.8.9 item model is `models/item/cracked_brick_monster_egg.json`. It uses `textures/blocks/mandown/breeze_figure.png` (the 1.21.1 Breeze sheet with its eye layer baked in) and the animated wind texture above. Vanilla resource-pack feature, so stock, Lunar and OptiFine clients all get it. The override also applies when staff hold that metadata variant. Everyone else sees the stock Blaze cage.
+
+The figure uses the 1.21.1 `BreezeModel` head (8 x 8 x 8 at U, V 0, 0), brow (10 x 3 x 4 at 4, 24) and the seven wind cuboids above. The three tilted rods are simplified to upright 2 x 8 x 2 rods (0, 17) at radius 4.5, because item elements only rotate on one axis in 22.5 degree steps. An entity box with minimum corner `(x, y, z)` (Y down, feet at 24) becomes `(8+x, 16-y-h, 8-z-d)` to `(8+x+w, 16-y, 8-z)`. Face UVs follow ModelBox: west `[U, V+d, U+d, V+d+h]`, south `[U+d, ..., U+d+w, ...]`, east `[U+d+w, ..., U+2d+w, ...]`, north `[U+2d+w, ..., U+2d+2w, ...]`, up `[U+d, V, U+d+w, V+d]`, down `[U+d+w, V+d, U+d+2w, V]`.
+
+With the stand formula from the wind swirl (no mount), model Y `m` renders at `1.7578125 + (1.25/16) * (-16.388 + 0.35 * (m - 8))` blocks above the stand's feet. The feet (`m = -8`) sit 0.04 blocks up and the head top (`m = 20`) 0.806 blocks up, about the height of a 1.8.9 cage mob (Blaze 1.8 x 0.4375). The stand's feet stay inside the spawner block so the figure takes the cage's light, not the floor's.
+
 ### GUI icons
 
 The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
@@ -81,8 +89,8 @@ The build packages the checked-in icon PNGs. From `resourcepack`, run `powershel
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v5/Mandown-pack.zip
-resource-pack-hash=53ae8747bcc4f2c5e992dcc3924fc7668627c55d
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v13/Mandown-pack.zip
+resource-pack-hash=ba226ebd75a8af63d70e2a5296a368c766873715
 ```
 
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).

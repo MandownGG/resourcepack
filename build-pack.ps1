@@ -228,6 +228,78 @@ $breezeWindModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordere
     }
 }))
 
+# Breeze spawner cage figure: VibeSpigot hides the 1.8 cage mob for wind-model viewers and puts a client-only,
+# full-size marker armor stand (feet 0.02 above the spawner floor) wearing monster_egg:4 in the cage.
+# Texture: the 1.21.1 Breeze sheet with its eye layer baked in (no emissive pass on items).
+$breezeFigurePath = 'blocks/mandown/breeze_figure'
+$figureStream = [System.IO.MemoryStream]::new($breezeSkinSource)
+$figureEyesStream = [System.IO.MemoryStream]::new((Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/breeze/breeze_eyes.png'))
+$figureSheet = [System.Drawing.Bitmap]::new($figureStream)
+$figureEyes = [System.Drawing.Bitmap]::new($figureEyesStream)
+$figureTexture = [System.Drawing.Bitmap]::new(32, 32, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+try {
+    if ($figureEyes.Width -ne 32 -or $figureEyes.Height -ne 32) { throw 'Breeze eyes texture must be 32x32 to match the model UVs' }
+    for ($y = 0; $y -lt 32; $y++) {
+        for ($x = 0; $x -lt 32; $x++) {
+            $base = $figureSheet.GetPixel($x, $y)
+            $eye = $figureEyes.GetPixel($x, $y)
+            $figureTexture.SetPixel($x, $y, $(if ($eye.A -gt 0) { $eye } else { $base }))
+        }
+    }
+    $breezeFigureTexture = Get-PngBytes $figureTexture
+} finally { $figureTexture.Dispose(); $figureEyes.Dispose(); $figureSheet.Dispose(); $figureEyesStream.Dispose(); $figureStream.Dispose() }
+
+# Entity box (min corner x, y, z with Y down and the feet at y=24; size w, h, d; texture U, V) to an item cuboid.
+# Item = (8 + x, 16 - y, 8 - z), the same flip as the wind model above, and ModelBox face UVs.
+function Get-FigureBox($x, $y, $z, $w, $h, $d, $u, $v, [string]$texture, [int]$sheetSize) {
+    $boxUvs = [ordered]@{
+        west  = @($u, ($v + $d), ($u + $d), ($v + $d + $h))
+        south = @(($u + $d), ($v + $d), ($u + $d + $w), ($v + $d + $h))
+        east  = @(($u + $d + $w), ($v + $d), ($u + 2 * $d + $w), ($v + $d + $h))
+        north = @(($u + 2 * $d + $w), ($v + $d), ($u + 2 * $d + 2 * $w), ($v + $d + $h))
+        up    = @(($u + $d), $v, ($u + $d + $w), ($v + $d))
+        down  = @(($u + $d + $w), ($v + $d), ($u + $d + 2 * $w), $v)
+    }
+    $faces = [ordered]@{}
+    foreach ($face in $boxUvs.Keys) {
+        $faces[$face] = [ordered]@{ uv = @($boxUvs[$face] | ForEach-Object { $_ * 16 / $sheetSize }); texture = "#$texture" }
+    }
+    [ordered]@{
+        from = @((8 + $x), (16 - $y - $h), (8 - $z - $d))
+        to = @((8 + $x + $w), (16 - $y), (8 - $z))
+        shade = $false
+        faces = $faces
+    }
+}
+# BreezeModel (fut, 1.21.1): head and brow at pivot y=4. The three tilted rods are simplified to upright rods
+# at radius 4.5 (item elements only rotate on one axis in 22.5 degree steps).
+$breezeFigureElements = @(
+    (Get-FigureBox -4 -4 -4 8 8 8 0 0 'breeze' 32),
+    (Get-FigureBox -5 -1 -4.2 10 3 4 4 24 'breeze' 32),
+    (Get-FigureBox -1 5 -5.5 2 8 2 0 17 'breeze' 32),
+    (Get-FigureBox 2.9 5 1.25 2 8 2 0 17 'breeze' 32),
+    (Get-FigureBox -4.9 5 1.25 2 8 2 0 17 'breeze' 32)
+) + @(foreach ($box in @(
+    @(5, 7, 24, 1, 83), @(12, 6, 17, 74, 28), @(8, 6, 17, 78, 32), @(5, 6, 17, 49, 71),
+    @(18, 8, 11, 0, 0), @(12, 8, 11, 6, 6), @(5, 8, 11, 105, 57)
+)) {
+    $width, $height, $pivotY, $u0, $v0 = $box
+    Get-FigureBox (-$width / 2) ($pivotY - $height) (-$width / 2) $width $height $width $u0 $v0 'wind' $windSize
+})
+$breezeFigureModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
+    ambientocclusion = $false
+    textures = [ordered]@{ particle = $breezeFigurePath; breeze = $breezeFigurePath; wind = $breezeWindPath }
+    elements = $breezeFigureElements
+    display = [ordered]@{
+        # Model Y m renders 1.7578125 + (1.25/16) * (-16.388 + 0.35 * (m - 8)) blocks above the stand's feet:
+        # the feet (m=-8) at 0.04 and the head top (m=20) at 0.806, about a 1.8.9 cage mob's height (scale 0.4375).
+        head = [ordered]@{ translation = @(0, -16.388, 0); scale = @(0.35, 0.35, 0.35) }
+        gui = [ordered]@{ rotation = @(20, 30, 0); translation = @(0, 0.5, 0); scale = @(0.5, 0.5, 0.5) }
+        thirdperson = [ordered]@{ rotation = @(10, -45, 170); translation = @(0, -1, -3); scale = @(0.3, 0.3, 0.3) }
+        firstperson = [ordered]@{ rotation = @(0, -45, 0); translation = @(0, 4, 0); scale = @(0.5, 0.5, 0.5) }
+    }
+}))
+
 $windEntityRule = Text "type=item`nitems=skull`ndamage=3`nnbt.MandownVisual=WIND_CHARGE`nmodel=mandown_wind_charge_entity`n"
 # ModelBox face rectangles in a 64x64 frame, expressed in JSON UV units (pixels / 4).
 # Ground scale cancels the two legacy 0.5 scales. The center is 16 model units below the pivot.
@@ -530,5 +602,7 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/textures/items/mandown_wind_charge_entity.png.mcmeta', $windEntityAnimation),
     @('assets/minecraft/models/item/chiseled_brick_monster_egg.json', $breezeWindModel),
     @("assets/minecraft/textures/$breezeWindPath.png", $breezeWindTexture),
-    @("assets/minecraft/textures/$breezeWindPath.png.mcmeta", $breezeWindAnimation)
+    @("assets/minecraft/textures/$breezeWindPath.png.mcmeta", $breezeWindAnimation),
+    @('assets/minecraft/models/item/cracked_brick_monster_egg.json', $breezeFigureModel),
+    @("assets/minecraft/textures/$breezeFigurePath.png", $breezeFigureTexture)
 ))
