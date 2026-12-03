@@ -1,5 +1,5 @@
 # Builds the Mandown legacy (1.7.10 / 1.8.9) resource pack.
-# Mojang art is not committed: the totem and mace sprites come from a Java 1.21 client JAR.
+# Mojang art is read from a Java 1.21 client JAR.
 # Usage: powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar" [-OutDir build]
 #   (also reads the 1.8.9 JAR for the vanilla glyph widths and the 1.21 sound from the launcher's assets folder)
 #
@@ -18,9 +18,12 @@ param(
     [Parameter(Mandatory = $true)][string]$ClientJar,
     [string]$LegacyJar,
     [string]$AssetsDir,
-    [string]$OutDir
+    [string]$OutDir,
+    [string]$Ffmpeg = 'ffmpeg'
 )
 $ErrorActionPreference = 'Stop'
+$ffmpegCommand = Get-Command $Ffmpeg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $ffmpegCommand) { throw "FFmpeg executable '$Ffmpeg' not found. Install ffmpeg on PATH or pass -Ffmpeg with its executable path." }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem, System.Drawing
 # Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param(), so the defaults are set here.
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot 'build' }
@@ -69,6 +72,91 @@ $mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta')
 $icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
 
 $cit = 'assets/minecraft/mcpatcher/cit/mandown'
+$windItem = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/wind_charge.png'
+$windRule = Text "type=item`nitems=minecraft:snowball`nnbt.MandownCustomItem=WIND_CHARGE`ntexture=wind_charge`nweight=10`n"
+$windEntityRule = Text "type=item`nitems=skull`ndamage=3`nnbt.MandownVisual=WIND_CHARGE`nmodel=mandown_wind_charge_entity`n"
+# ModelBox face rectangles in a 64x64 frame, expressed in JSON UV units (pixels / 4).
+# Ground scale cancels the two legacy 0.5 scales. The center is 16 model units below the pivot.
+# At mean bob, 0.1 + 0.25 * 4 - 1 + 0.5 * (8 / 16) = 0.35 blocks, matching the server's head offset.
+$windEntityModel = Text @'
+{
+  "textures": {
+    "wind": "items/mandown_wind_charge_entity",
+    "particle": "#wind"
+  },
+  "elements": [
+    {
+      "from": [4, -9, 4],
+      "to": [12, -7, 12],
+      "rotation": {"origin": [8, -8, 8], "axis": "y", "angle": 45},
+      "faces": {
+        "up":    {"uv": [5.75, 5, 7.75, 7], "texture": "#wind"},
+        "down":  {"uv": [7.75, 5, 9.75, 7], "texture": "#wind"},
+        "north": {"uv": [5.75, 7, 7.75, 7.5], "texture": "#wind"},
+        "south": {"uv": [9.75, 7, 11.75, 7.5], "texture": "#wind"},
+        "west":  {"uv": [3.75, 7, 5.75, 7.5], "texture": "#wind"},
+        "east":  {"uv": [7.75, 7, 9.75, 7.5], "texture": "#wind"}
+      }
+    },
+    {
+      "from": [5, -10, 5],
+      "to": [11, -6, 11],
+      "rotation": {"origin": [8, -8, 8], "axis": "y", "angle": 45},
+      "faces": {
+        "up":    {"uv": [1.5, 2.25, 3, 3.75], "texture": "#wind"},
+        "down":  {"uv": [3, 2.25, 4.5, 3.75], "texture": "#wind"},
+        "north": {"uv": [1.5, 3.75, 3, 4.75], "texture": "#wind"},
+        "south": {"uv": [4.5, 3.75, 6, 4.75], "texture": "#wind"},
+        "west":  {"uv": [0, 3.75, 1.5, 4.75], "texture": "#wind"},
+        "east":  {"uv": [3, 3.75, 4.5, 4.75], "texture": "#wind"}
+      }
+    },
+    {
+      "from": [6, -10, 6],
+      "to": [10, -6, 10],
+      "faces": {
+        "up":    {"uv": [1, 0, 2, 1], "texture": "#wind"},
+        "down":  {"uv": [2, 0, 3, 1], "texture": "#wind"},
+        "north": {"uv": [1, 1, 2, 2], "texture": "#wind"},
+        "south": {"uv": [3, 1, 4, 2], "texture": "#wind"},
+        "west":  {"uv": [0, 1, 1, 2], "texture": "#wind"},
+        "east":  {"uv": [2, 1, 3, 2], "texture": "#wind"}
+      }
+    }
+  ],
+  "display": {
+    "ground": {"translation": [0, 8, 0], "scale": [4, 4, 4]}
+  }
+}
+'@
+
+$windEntityPng = Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/projectiles/wind_charge.png'
+$windSourceStream = [System.IO.MemoryStream]::new($windEntityPng)
+$windSource = [System.Drawing.Bitmap]::new($windSourceStream)
+$windStrip = [System.Drawing.Bitmap]::new(64, 64 * 64, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+$windStripStream = [System.IO.MemoryStream]::new()
+try {
+    if ($windSource.Width -ne 64 -or $windSource.Height -ne 32) {
+        throw 'Wind Charge entity texture must be 64x32 to match the model UVs'
+    }
+    # Positive U samples pixels to the right, so roll the image left and preserve its alpha.
+    for ($y = 0; $y -lt 32; $y++) {
+        for ($x = 0; $x -lt 64; $x++) {
+            $pixel = $windSource.GetPixel($x, $y)
+            for ($shift = 0; $shift -lt 64; $shift++) {
+                $windStrip.SetPixel(($x - $shift + 64) % 64, $y + 64 * $shift, $pixel)
+            }
+        }
+    }
+    $windStrip.Save($windStripStream, [System.Drawing.Imaging.ImageFormat]::Png)
+    $windEntityTexture = $windStripStream.ToArray()
+} finally {
+    $windStripStream.Dispose(); $windStrip.Dispose(); $windSource.Dispose(); $windSourceStream.Dispose()
+}
+# At 0.03 widths/tick, 100 ticks cover exactly three wraps. Round to the nearest texel each tick.
+$windFrames = for ($tick = 0; $tick -lt 100; $tick++) { [int][Math]::Round(64 * 3 * $tick / 100) % 64 }
+$windEntityAnimation = Text ('{"animation":{"frametime":1,"frames":[' + ($windFrames -join ',') + ']}}')
+
 # Every rule also requires the totem's lore line (players can't add lore without commands), so no other item is retextured.
 # Keep in sync with customitems.yml TOTEM.LORE ('&7to survive one fatal hit.').
 $lore = "nbt.display.Lore=ipattern:*to survive one fatal hit*`n"
@@ -179,24 +267,55 @@ $assetIndex = Get-Content -Raw (Join-Path $AssetsDir "indexes\$($versionJson.ass
 $soundHash = $assetIndex.objects.'minecraft/sounds/item/totem/use_totem.ogg'.hash
 if (-not $soundHash) { throw 'use_totem.ogg not in the asset index; launch 1.21 once so the launcher downloads it' }
 $sound = [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($soundHash.Substring(0, 2))\$soundHash"))
-# Mace smash sounds: the variants of the 1.21 events item.mace.smash_ground / smash_ground_heavy, listed in the asset index's sounds.json.
-# Plain-string variants only (the 1.21 entries carry no volume/pitch); anything else would need its attributes copied, so fail loudly.
+# Mace and Wind Charge sound variants are listed in the asset index's 1.21 sounds.json.
 $vanillaSounds = Get-Content -Raw (Join-Path $AssetsDir "objects\$($assetIndex.objects.'minecraft/sounds.json'.hash.Substring(0, 2))\$($assetIndex.objects.'minecraft/sounds.json'.hash)") | ConvertFrom-Json
 $extraSounds = @() # @(path in pack, bytes)
 $extraEvents = @()
-foreach ($map in @(@('mandown.mace.smash', 'item.mace.smash_ground', 'mace_smash'), @('mandown.mace.smash_heavy', 'item.mace.smash_ground_heavy', 'mace_smash_heavy'))) {
-    $variants = @($vanillaSounds.($map[1]).sounds)
-    if ($variants.Count -eq 0) { throw "$($map[1]) not in the 1.21 sounds.json" }
+foreach ($map in @(
+    @('mandown.mace.smash', 'item.mace.smash_ground', 'mace_smash', 'player'),
+    @('mandown.mace.smash_heavy', 'item.mace.smash_ground_heavy', 'mace_smash_heavy', 'player'),
+    @('mandown.wind_charge.burst', 'entity.wind_charge.wind_burst', 'wind_charge_burst', 'block'),
+    @('mandown.wind_charge.throw', 'entity.wind_charge.throw', 'wind_charge_throw', 'neutral')
+)) {
+    $variants = $vanillaSounds.($map[1]).sounds
+    if (-not $variants) { throw "$($map[1]) not in the 1.21 sounds.json" }
     $names = @()
     for ($i = 0; $i -lt $variants.Count; $i++) {
-        if ($variants[$i] -isnot [string]) { throw "$($map[1]) variant $i has attributes; copy them before adding" }
-        $h = $assetIndex.objects."minecraft/sounds/$($variants[$i]).ogg".hash
-        if (-not $h) { throw "$($variants[$i]).ogg not in the asset index" }
+        $variant = $variants[$i]
         $name = "mandown/$($map[2])$($i + 1)"
-        $names += ('"' + $name + '"')
-        $extraSounds += , @("assets/minecraft/sounds/$name.ogg", [System.IO.File]::ReadAllBytes((Join-Path $AssetsDir "objects\$($h.Substring(0, 2))\$h")))
+        $sourceName = $variant
+        $entry = $name
+        if ($variant -isnot [string]) {
+            if ($map[0] -ne 'mandown.wind_charge.burst') { throw "$($map[1]) variant $i has attributes; copy them before adding" }
+            $sourceName = $variant.name
+            $entry = [ordered]@{ name = $name }
+            # Legacy sound entries have no attenuation_distance field.
+            foreach ($attribute in 'volume', 'pitch', 'weight') {
+                if ($null -ne $variant.$attribute) { $entry[$attribute] = $variant.$attribute }
+            }
+        }
+        $h = $assetIndex.objects."minecraft/sounds/$sourceName.ogg".hash
+        if (-not $h) { throw "$sourceName.ogg not in the asset index" }
+        $sourcePath = Join-Path $AssetsDir "objects\$($h.Substring(0, 2))\$h"
+        if ($map[0] -eq 'mandown.wind_charge.throw') {
+            # Keep the 1.21 bow's 20,070 samples at 44.1 kHz. FFmpeg can decode past its final Ogg granule.
+            $encoded = Join-Path $PSScriptRoot ([System.IO.Path]::GetRandomFileName())
+            try {
+                & $ffmpegCommand.Source -nostdin -loglevel error -fflags +bitexact -i $sourcePath `
+                    -af 'atrim=end_sample=20070,asetrate=44100*2/3,aresample=44100' -ac 1 -c:a libvorbis -flags:a +bitexact `
+                    -fflags +bitexact -serial_offset 1 -f ogg $encoded
+                if ($LASTEXITCODE -ne 0) { throw "FFmpeg failed to resample $sourceName.ogg (exit $LASTEXITCODE)" }
+                $bytes = [System.IO.File]::ReadAllBytes($encoded)
+            } finally {
+                if (Test-Path -LiteralPath $encoded) { Remove-Item -LiteralPath $encoded }
+            }
+        } else {
+            $bytes = [System.IO.File]::ReadAllBytes($sourcePath)
+        }
+        $names += ConvertTo-Json -Compress -InputObject $entry
+        $extraSounds += , @("assets/minecraft/sounds/$name.ogg", $bytes)
     }
-    $extraEvents += ",`n  `"$($map[0])`": {`n    `"category`": `"player`",`n    `"sounds`": [ $($names -join ', ') ]`n  }"
+    $extraEvents += ",`n  `"$($map[0])`": {`n    `"category`": `"$($map[3])`",`n    `"sounds`": [ $($names -join ', ') ]`n  }"
 }
 # Merged with vanilla sounds.json (no "replace"), so only the new events are added.
 $soundsJson = Text "{`n  `"mandown.totem.use`": {`n    `"category`": `"player`",`n    `"sounds`": [ `"mandown/totem_use`" ]`n  }$($extraEvents -join '')`n}`n"
@@ -216,4 +335,11 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/font/glyph_sizes.bin', $glyphSizes),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
-) + $extraSounds + $guiFiles)
+) + $extraSounds + $guiFiles + @(
+    @("$cit/wind_charge.properties", $windRule),
+    @("$cit/wind_charge.png", $windItem),
+    @("$cit/wind_charge_entity.properties", $windEntityRule),
+    @("$cit/mandown_wind_charge_entity.json", $windEntityModel),
+    @('assets/minecraft/textures/items/mandown_wind_charge_entity.png', $windEntityTexture),
+    @('assets/minecraft/textures/items/mandown_wind_charge_entity.png.mcmeta', $windEntityAnimation)
+))

@@ -19,6 +19,21 @@ Both rules also require the lore line `to survive one fatal hit` (players can't 
 - **Popup:** private-use characters on unicode page E0 (`textures/font/unicode_page_e0.png` plus their widths in `font/glyph_sizes.bin`) hold vanilla 1.11+'s totem animation pre-rendered: 40 frames rising (U+E000–U+E027) and 40 sinking (U+E028–U+E04F), plus empty spacers (U+E0F1/3/5/7/F). HCF sends one frame per tick as a title and pads it with spacers for the random sideways swoop. No normal character changes. 1.7 clients have no titles.
 - **Sound:** a new sound event `mandown.totem.use` (added through `sounds.json`, merged with vanilla) is the 1.21 totem sound. HCF plays it to nearby players who loaded the pack; others hear the old fallback sound.
 
+### Wind Charge
+
+OptiFine and MCPatcher CIT show the exact Java 1.21 Wind Charge sprite in inventory and in hand. Vanilla clients see a stock snowball icon with the name "Wind Charge".
+
+In flight:
+
+- **OptiFine 1.8.9 HD U M5 with the pack:** the Java 1.21 three-box model with scrolling translucent wind. The CIT rule matches only player-skull items with the server's root `MandownVisual=WIND_CHARGE` tag.
+- **Stock 1.8.9 and other clients without OptiFine:** a textured wind head.
+- **1.7.10:** a textured wind head worn on a marker stand.
+
+The server lowers the dropped-item visual by 0.35 blocks to centre the stock head at mean bob. The OptiFine model adds the same lift through its ground translation, so it also follows the projectile path at mean bob. The OptiFine model spins as one dropped item and retains item bob. The static model cannot counter-rotate the core and wind layers. The texture scroll loops every 100 ticks and is shared by flying charges.
+
+- `mandown.wind_charge.burst` (Blocks) uses all three Oggs from the Java 1.21 `entity.wind_charge.wind_burst` event unchanged, with each variant's 1.25 pitch multiplier.
+- `mandown.wind_charge.throw` (Neutral) uses `random/bow.ogg` from the Java 1.21 `entity.wind_charge.throw` event. The build resamples it to 2/3 playback rate, lowering pitch and stretching duration by 1.5×. This lets the pack reproduce pitches down to about 0.333, the low end of the 1.21 throw, despite the 1.8 client's 0.5 pitch floor.
+
 ### GUI icons
 
 The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
@@ -36,13 +51,15 @@ resource-pack-hash=53ae8747bcc4f2c5e992dcc3924fc7668627c55d
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).
 
 ## Building
-The totem and mace sprites are Mojang art, so they aren't committed. The build reads them from a Java 1.21 client JAR:
+The build reads the Mojang sprites and Wind Charge entity texture from a Java 1.21 client JAR:
 
 ```powershell
 powershell -File build-pack.ps1 -ClientJar "$env:APPDATA\.minecraft\versions\1.21\1.21.jar"
 ```
 
 This writes `build\Mandown-pack.zip` and prints its SHA-1. The build is reproducible: the same inputs always give the same hash.
+
+The sound build uses the launcher's 1.21 asset index and requires FFmpeg on PATH. Use `-Ffmpeg` to specify an executable path.
 
 ## Releasing a new version
 1. Change `pack.png` or the build, then rebuild.
