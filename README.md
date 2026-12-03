@@ -83,14 +83,31 @@ The head transform copies the 1.8.9 `TileEntityMobSpawnerRenderer`: the model le
 
 | Client | Warden mob | Sound and sonic effect |
 | --- | --- | --- |
-| OptiFine 1.8.9 HD U M5 with the pack | Iron golem model with the Warden skin | Warden pack sounds and particle rings |
-| Stock 1.8.9 with the pack | Vanilla iron golem | Warden pack sounds and particle rings |
-| 1.7.10 | Vanilla iron golem | Server's legacy fallback sounds and vanilla particle rings |
+| OptiFine 1.8.9 HD U M5 with the pack (Custom Entity Models on, the default) | Real Warden model: 1.21.1 geometry with tendrils and ribs, animated | Warden pack sounds, sonic boom quad |
+| Stock 1.8.9 with the pack, or OptiFine with Custom Entity Models off | Iron golem model with the Warden skin | Warden pack sounds, sonic boom quad |
+| 1.7.10 with the pack | Iron golem model with the Warden skin (same texture path, not tested on v16) | Server's legacy fallback sounds and vanilla particle rings |
 | Without the pack | Vanilla iron golem | Server's legacy fallback sounds and vanilla particle rings |
 
-`assets/minecraft/optifine/random/entity/iron_golem.properties` selects `iron_golem2.png` (`skins.1=2`) only for `name.1=\u00a73\u00a7lWarden`. The server gives the boss the fixed custom name `§3§lWarden` with name visibility disabled. Ordinary golems and player name tags keep the vanilla texture because an anvil strips section signs.
+Nothing depends on the mob's name. M5 has no per-name model selection, so **every iron golem** gets the model and the skin. Server-side golem spawning is off for that reason.
 
-The build composites the 1.21.1 bioluminescent and heart layers over the Warden sheet and samples each 1.8.9 golem face with nearest-neighbour filtering. The chest includes both flattened rib planes. The heart is bright in the texture and still takes the golem's normal lighting.
+**Model (OptiFine).** `assets/minecraft/optifine/cem/iron_golem.jem` replaces the six `ModelIronGolem` parts with the `WardenModel` (`fxw`, 1.21.1) boxes, textured from `textures/entity/mandown/warden.png` (the 128 x 128 Warden sheet with the bioluminescent and heart layers composited). Coordinates are copied unchanged (no `invertAxis`). The model is 3.1 blocks to the head top and 3.7 to the tendril tips, feet on the ground, shadow 0.9.
+
+| Golem part | Warden part | Box (U, V) | Pivot set by the animations |
+| --- | --- | --- | --- |
+| `head` | head, plus `right_tendril` and `left_tendril` submodels at (52, 32) and (58, 0) | (0, 32) | (0, -10, 0) |
+| `body` | body, plus `right_ribcage` and `left_ribcage` submodels at (90, 11), left mirrored | (0, 0) | (0, 3, 0) |
+| `right_arm`, `left_arm` | right and left arm | (44, 50), (0, 58) | (-13, -10, 1), (13, -10, 1) |
+| `left_leg`, `right_leg` (the golem's negative-X and positive-X legs) | right and left leg | (76, 48), (76, 76) | (-5.9, 11, 0), (5.9, 11, 0) |
+
+Each custom part is a child of the golem part it replaces, so the golem's own animation drives it: legs and arms swing with the walk, the head follows the look direction, and both arms rise and slam on the golem attack (entity status 4). The jem adds a slow head sway and tendril sway from `age`, and a fast tendril flutter while `hurt_time > 0`. Tendrils and ribs are single faces (`uvNorth`) because the 1.8 entity renderer does not cull.
+
+**Glow (OptiFine).** `optifine/emissive.properties` sets `suffix.emissive=_e`, and `textures/entity/mandown/warden_e.png` holds only the 1.21.1 bioluminescent and heart layers, so the spots and heart render at full brightness in the dark. It is the only `_e` texture: no other pack texture and no vanilla 1.8.9 texture name ends in `_e`, so nothing else gains glow. Stock clients and the golem-mapped skin have no glow.
+
+Limits: no 1.21 keyframe animations (roar, sniff, emerge, dig, sonic charge), no body sway, a steady glow (no heartbeat pulse, no pulsating-spot layers), and tendrils that only glow as far as the base texture. The vibration-driven tendril animation is replaced by the idle sway.
+
+**Skin (stock clients).** `assets/minecraft/textures/entity/iron_golem.png` is the Warden sheet remapped to the golem's UVs.
+
+The build samples each 1.8.9 golem face from the composited Warden sheet with nearest-neighbour filtering. The chest includes both flattened rib planes. The heart is bright in the texture and still takes the golem's normal lighting.
 
 | Warden box face (U, V) | Iron golem box face (U, V) |
 | --- | --- |
@@ -101,7 +118,13 @@ The build composites the 1.21.1 bioluminescent and heart layers over the Warden 
 | Right and left arms (44, 50) and (0, 58), all six faces | Negative-X and positive-X arms (60, 21) and (60, 58), corresponding faces with hands at the lower ends |
 | Right and left legs (76, 48) and (76, 76), all six faces | Negative-X and positive-X legs (37, 0) and (60, 0), with U reversed and the side faces swapped for the mirrored positive-X leg |
 
-`sounds.json` adds these events under `mandown.warden.` in the Hostile Creatures category. Each uses all variants of the corresponding `entity.warden.*` event in 1.21.1, preserving variant volume, pitch and weight where present.
+`sounds.json` adds these events under `mandown.warden.` in the Hostile Creatures category. Each uses all variants of the corresponding `entity.warden.*` event in 1.21.1, preserving variant volume, pitch and weight where present. Volume entries stay at or below 1.0 (the 1.8 client caps them).
+
+Only the Warden files are re-encoded, to be a bit louder and darker without a pitch change: the dry sound plus a quiet low-passed echo that starts 70 ms late, then +4 dB and a limiter. Decoded peaks stay at or below -1.4 dBFS. Mean level rises 2.5 dB on average (up to 4.3 dB; files that already peaked near 0 dB gain almost nothing). Each file is 0.16 s longer. The FFmpeg filter is:
+
+```
+asplit[dry][w];[w]adelay=70,lowpass=f=900,aecho=1:0.6:90:0.4,volume=-12dB[wet];[dry][wet]amix=inputs=2:duration=longest:normalize=0,volume=4dB,alimiter=limit=0.75:attack=1:release=50:level=disabled
+```
 
 | | | |
 | --- | --- | --- |
@@ -111,18 +134,24 @@ The build composites the 1.21.1 bioluminescent and heart layers over the Warden 
 | `attack_impact` | `hurt` | `death` |
 | `sonic_charge` | `sonic_boom` | |
 
-### GUI icons
+#### Sonic boom (pack-v16)
 
-The `/crafts` menus use 37 original 16×16 icons. Each CIT rule matches the vanilla fallback item and its hidden `MandownGuiIcon` tag. Clients without CIT see the fallback items.
+Pack users on 1.8 see an animated sonic boom. Everyone else keeps the particle rings. The server puts `minecraft:monster_egg` damage 3 on the head of an invisible, full-size, marker, no-gravity armor stand. The pack overrides the vanilla 1.8.9 item model `models/item/mossy_brick_monster_egg.json` with one flat plane (north and south faces) in the head's X/Y plane, textured from `textures/blocks/mandown/sonic_boom.png`: the 16 frames `particle/sonic_boom_0..15.png` of 1.21.1 stacked with their RGBA unchanged, one tick each, no interpolation. Vanilla resource-pack feature, so stock and OptiFine clients both get it.
 
-The build packages the checked-in icon PNGs. From `resourcepack`, run `powershell -File gui-icons/draw-icons.ps1` to regenerate them and the [labeled 4× contact sheet](gui-icons/contact-sheet.png).
+- Size: 3 x 3 blocks, like the 1.21 `SonicBoomParticle` (quadSize 1.5). The element is 48 x 48 model pixels at head scale 1.6.
+- Quad centre: **1.5078125** blocks above the stand's feet at zero head pose.
+- Head-pose pivot: **1.5078125** blocks above the stand's feet. The two are equal, so any head pose turns the quad in place about its centre.
+
+Head transform: model Y `m` renders at `1.7578125 + (1.25/16) * (translation + scale * 0.5 * (m - 8))` blocks above the stand's feet. The 0.5 is RenderItem's model scale, so one model pixel is `0.625 * scale / 16` blocks. This was measured in game against a 3-block column. The Breeze sections above omit the 0.5 in the model term; the Breeze cage figure measures about 0.44 blocks tall in game, not 0.875.
+
+Limits: all quads share the atlas animation phase, so every boom animates in sync and one that appears mid-loop starts mid-animation (the loop is 16 ticks). The quad takes world light at the stand's position; it is not full-bright as in 1.21. An emissive overlay (`sonic_boom_e.png`) was tried and does nothing in OptiFine 1.8.9 M5: `RenderItem` asks each item quad for its emissive copy before the quad's sprite is resolved and caches the empty answer, so item models never glow. M5 emissive overlays do work on mob textures (the Warden) and on block models. It is a flat plane, edge-on from the side, so the server must aim the head pose at each viewer. Staff holding `monster_egg:3` see the same plane.
 
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v15/Mandown-pack.zip
-resource-pack-hash=7772ee61462d6c412b5a2ee4eac6c3011354053c
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v16/Mandown-pack.zip
+resource-pack-hash=e9366fcfd3dd184af2fba3e3f6f0c2293e1b08f0
 ```
 
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).

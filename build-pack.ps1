@@ -150,7 +150,106 @@ try {
     $breezeSkin = Get-PngBytes $blazeSkin
 } finally { $blazeSkin.Dispose(); $breezeSprite.Dispose(); $breezeSkinStream.Dispose() }
 
-$wardenSkinRule = Text "skins.1=2`nname.1=$([char]0xA7)3$([char]0xA7)lWarden`n"
+# Warden sonic boom: monster_egg:3 on the head of an invisible, full-size marker armor stand (server side).
+# One flat 48 x 48 pixel plane (3 blocks, like the 1.21 SonicBoomParticle at quadSize 1.5) in the head's X/Y plane,
+# centred on the head-pose pivot 1.5078125 blocks above the stand's feet, so the head pose turns it in place.
+$sonicBoomPath = 'blocks/mandown/sonic_boom'
+$sonicBoomFrames = 16
+$sonicBoomStrip = $null
+try {
+    for ($frame = 0; $frame -lt $sonicBoomFrames; $frame++) {
+        $stream = [System.IO.MemoryStream]::new((Read-JarEntry $ClientJar "assets/minecraft/textures/particle/sonic_boom_$frame.png"))
+        try {
+            $sprite = [System.Drawing.Bitmap]::new($stream)
+            try {
+                if (-not $sonicBoomStrip) {
+                    $sonicBoomSize = $sprite.Width
+                    $sonicBoomStrip = [System.Drawing.Bitmap]::new($sonicBoomSize, ($sonicBoomSize * $sonicBoomFrames))
+                }
+                if ($sprite.Width -ne $sonicBoomSize -or $sprite.Height -ne $sonicBoomSize) { throw "sonic_boom_$frame.png must be $sonicBoomSize pixels square" }
+                # SetPixel keeps the source RGBA (drawing would premultiply and blend).
+                for ($y = 0; $y -lt $sonicBoomSize; $y++) {
+                    for ($x = 0; $x -lt $sonicBoomSize; $x++) {
+                        $sonicBoomStrip.SetPixel($x, ($frame * $sonicBoomSize + $y), $sprite.GetPixel($x, $y))
+                    }
+                }
+            } finally { $sprite.Dispose() }
+        } finally { $stream.Dispose() }
+    }
+    $sonicBoomTexture = Get-PngBytes $sonicBoomStrip
+} finally { if ($sonicBoomStrip) { $sonicBoomStrip.Dispose() } }
+$sonicBoomFace = [ordered]@{ uv = @(0, 0, 16, 16); texture = '#boom' }
+$sonicBoomModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
+    ambientocclusion = $false
+    textures = [ordered]@{ particle = $sonicBoomPath; boom = $sonicBoomPath }
+    elements = @(, [ordered]@{
+        from = @(-16, -16, 8); to = @(32, 32, 8); shade = $false
+        faces = [ordered]@{ north = $sonicBoomFace; south = $sonicBoomFace }
+    })
+    display = [ordered]@{
+        # Height above the stand's feet of model Y m: 1.7578125 + (1.25/16) * (translation + scale * 0.5 * (m - 8)).
+        # RenderItem halves the model, so 48 pixels at scale 1.6 are 3 blocks (measured in game). See README.
+        head = [ordered]@{ translation = @(0, -3.2, 0); scale = @(1.6, 1.6, 1.6) }
+        gui = [ordered]@{ scale = @(0.33, 0.33, 0.33) }
+        thirdperson = [ordered]@{ rotation = @(10, -45, 170); translation = @(0, -1, -3); scale = @(0.1, 0.1, 0.1) }
+        firstperson = [ordered]@{ rotation = @(0, -45, 0); translation = @(0, 4, 0); scale = @(0.15, 0.15, 0.15) }
+    }
+}))
+
+# OptiFine Custom Entity Models (1.8.9 HD U M5): WardenModel (fxw, 1.21.1) attached to the six ModelIronGolem parts.
+# M5 cannot pick a model by entity name, so this applies to every iron golem.
+# Each custom part hangs off the golem part it replaces, so the golem's own walk, look and attack-raise animations drive it.
+# The animations move the golem pivots to the Warden's. Zero-depth planes use one face (the 1.8 renderer does not cull).
+# Golem left_leg/right_leg are the negative-X/positive-X legs, i.e. the Warden's right/left legs.
+$wardenTexturePath = 'textures/entity/mandown/warden'
+$wardenTendril = 'if(hurt_time > 0, 0.314 * cos(age * 2.25), 0.08 * sin(age * 0.12))'
+$wardenModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
+    texture = "$wardenTexturePath.png"; textureSize = @(128, 128); shadowSize = 0.9
+    models = @(
+        [ordered]@{
+            part = 'head'; id = 'warden_head'; attach = $false
+            boxes = @(, [ordered]@{ textureOffset = @(0, 32); coordinates = @(-8, -16, -5, 16, 16, 10) })
+            submodels = @(
+                [ordered]@{ id = 'right_tendril'; translate = @(-8, -12, 0); boxes = @(, [ordered]@{ uvNorth = @(52, 32, 68, 48); coordinates = @(-16, -13, 0, 16, 16, 0) }) },
+                [ordered]@{ id = 'left_tendril'; translate = @(8, -12, 0); boxes = @(, [ordered]@{ uvNorth = @(58, 0, 74, 16); coordinates = @(0, -13, 0, 16, 16, 0) }) }
+            )
+            animations = @(, [ordered]@{
+                'head.ty' = '-10'; 'head.tz' = '0'
+                'this.rx' = '0.06 * sin(age * 0.1)'; 'this.rz' = '0.06 * cos(age * 0.1)'
+                'right_tendril.rx' = "0 - $wardenTendril"; 'left_tendril.rx' = $wardenTendril
+            })
+        },
+        [ordered]@{
+            part = 'body'; id = 'warden_body'; attach = $false
+            boxes = @(, [ordered]@{ textureOffset = @(0, 0); coordinates = @(-9, -13, -4, 18, 21, 11) })
+            submodels = @(
+                [ordered]@{ id = 'right_ribcage'; translate = @(-7, -2, -4); boxes = @(, [ordered]@{ uvNorth = @(90, 11, 99, 32); coordinates = @(-2, -11, -0.1, 9, 21, 0) }) },
+                [ordered]@{ id = 'left_ribcage'; translate = @(7, -2, -4); boxes = @(, [ordered]@{ uvNorth = @(99, 11, 90, 32); coordinates = @(-7, -11, -0.1, 9, 21, 0) }) }
+            )
+            animations = @(, [ordered]@{ 'body.ty' = '3' })
+        },
+        [ordered]@{
+            part = 'right_arm'; id = 'warden_right_arm'; attach = $false
+            boxes = @(, [ordered]@{ textureOffset = @(44, 50); coordinates = @(-4, 0, -4, 8, 28, 8) })
+            animations = @(, [ordered]@{ 'right_arm.tx' = '-13'; 'right_arm.ty' = '-10'; 'right_arm.tz' = '1' })
+        },
+        [ordered]@{
+            part = 'left_arm'; id = 'warden_left_arm'; attach = $false
+            boxes = @(, [ordered]@{ textureOffset = @(0, 58); coordinates = @(-4, 0, -4, 8, 28, 8) })
+            animations = @(, [ordered]@{ 'left_arm.tx' = '13'; 'left_arm.ty' = '-10'; 'left_arm.tz' = '1' })
+        },
+        [ordered]@{
+            part = 'left_leg'; id = 'warden_right_leg'; attach = $false
+            boxes = @(, [ordered]@{ textureOffset = @(76, 48); coordinates = @(-3.1, 0, -3, 6, 13, 6) })
+            animations = @(, [ordered]@{ 'left_leg.tx' = '-5.9' })
+        },
+        [ordered]@{
+            part = 'right_leg'; id = 'warden_left_leg'; attach = $false
+            boxes = @(, [ordered]@{ textureOffset = @(76, 76); coordinates = @(-2.9, 0, -3, 6, 13, 6) })
+            animations = @(, [ordered]@{ 'right_leg.tx' = '5.9' })
+        }
+    )
+}))
 
 # ModelBox UV rectangles in right, front, left, back, top, bottom order.
 function Get-WardenBoxFaces($box) {
@@ -166,6 +265,8 @@ function Get-WardenBoxFaces($box) {
 
 $wardenSheet = [System.Drawing.Bitmap]::new(128, 128)
 $golemSheet = [System.Drawing.Bitmap]::new(128, 128)
+$wardenGlowSheet = [System.Drawing.Bitmap]::new(128, 128)
+$wardenGlowGraphics = [System.Drawing.Graphics]::FromImage($wardenGlowSheet)
 try {
     $wardenGraphics = [System.Drawing.Graphics]::FromImage($wardenSheet)
     try {
@@ -176,11 +277,16 @@ try {
                 try {
                     if ($sprite.Width -ne 128 -or $sprite.Height -ne 128) { throw "$layer.png must be 128x128 to match the model UVs" }
                     $wardenGraphics.DrawImageUnscaled($sprite, 0, 0)
+                    if ($layer -ne 'warden') { $wardenGlowGraphics.DrawImageUnscaled($sprite, 0, 0) }
                 } finally { $sprite.Dispose() }
             } finally { $stream.Dispose() }
         }
 
-        # Flatten both rib planes onto the body front. The left plane shares the right plane's UVs, mirrored.
+        $wardenTexture = Get-PngBytes $wardenSheet
+        # OptiFine emissive overlay (warden_e.png): only the two layers 1.21 renders emissive.
+        $wardenGlowTexture = Get-PngBytes $wardenGlowSheet
+
+        # Golem sheet only: flatten both rib planes onto the body front. The left plane shares the right plane's UVs, mirrored.
         $rib = $wardenSheet.Clone([System.Drawing.Rectangle]::new(90, 11, 9, 21), [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
         try {
             $wardenGraphics.DrawImageUnscaled($rib, 11, 11)
@@ -228,7 +334,7 @@ try {
         }
     }
     $wardenSkin = Get-PngBytes $golemSheet
-} finally { $golemSheet.Dispose(); $wardenSheet.Dispose() }
+} finally { $wardenGlowGraphics.Dispose(); $wardenGlowSheet.Dispose(); $golemSheet.Dispose(); $wardenSheet.Dispose() }
 
 $breezeWindPath = 'blocks/mandown/breeze_wind'
 $breezeWindSource = Read-JarEntry $ClientJar 'assets/minecraft/textures/entity/breeze/breeze_wind.png'
@@ -497,52 +603,6 @@ $totemRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`nt
 # so players cannot forge it by renaming a disc. Keep in sync with customitems.yml TOTEM.DISPLAY_NAME ('&6&lTotem of Undying').
 $nameRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`n$($lore)weight=10`n"
 
-$guiItems = [ordered]@{
-    back = 'wooden_door'
-    previous = 'arrow'
-    next = 'arrow'
-    close = 'barrier'
-    info = 'book'
-    search = 'compass'
-    edit_search = 'sign'
-    clear_search = 'bucket'
-    undo = 'slime_ball'
-    favorite_on = 'nether_star'
-    favorite_off = 'feather'
-    all_recipes = 'bookshelf'
-    favorites = 'nether_star'
-    recent = 'clock'
-    confirm = 'stained_hardened_clay'
-    cancel = 'stained_hardened_clay'
-    clear_list = 'lava_bucket'
-    remove_one = 'shears'
-    crafting_table = 'crafting_table'
-    arrow_result = 'arrow'
-    editor = 'anvil'
-    save = 'stained_hardened_clay'
-    delete = 'tnt'
-    rename = 'name_tag'
-    duplicate = 'paper'
-    toggle_on = 'dye'
-    toggle_off = 'dye'
-    amount_plus = 'stained_glass_pane'
-    amount_minus = 'stained_glass_pane'
-    icon = 'item_frame'
-    description = 'writable_book'
-    category = 'chest'
-    reorder = 'hopper'
-    pick_item = 'ender_chest'
-    reload = 'comparator'
-    filler = 'stained_glass_pane'
-    footer = 'stained_glass_pane'
-}
-$guiFiles = foreach ($key in $guiItems.Keys) {
-    $name = "gui_$key"
-    $rule = Text "type=item`nitems=minecraft:$($guiItems[$key])`ntexture=$name`nnbt.MandownGuiIcon=$key`nweight=20`n"
-    , @("$cit/$name.properties", $rule)
-    , @("$cit/$name.png", [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot "gui-icons/$name.png")))
-}
-
 # Popup animation: the 1.11+ totem animation (GameRenderer, 40 ticks), pre-rendered one frame per character on unicode page E0
 # at 512x512 (32 px cells; 1.7/1.8 scale pages by texture size). Per tick t: f = t/40,
 #   c = 10.25f^5 - 24.95f^4 + 25.5f^3 - 13.8f^2 + 4f, a = c*pi
@@ -654,6 +714,11 @@ foreach ($map in (@(
             # Cody (2026-12-03): the smash must be the loudest thing in a fight. The 1.8 client caps volume at 1.0,
             # so the files themselves get +8 dB with a limiter (the 1.21 originals already peak near 0 dB).
             $filter = 'volume=8dB,alimiter=limit=0.95:attack=1:release=50:level=disabled'
+        } elseif ($map[0] -like 'mandown.warden.*') {
+            # Cody (2026-12-03): same 1.21.1 sounds, a bit louder and more ominous. Dry signal plus a short, quiet,
+            # low-passed echo tail (starts 70 ms late so attacks stay punchy), +4 dB, limited to -2.5 dBFS (Vorbis overshoots about 1 dB; decoded peaks stay under -1 dBFS). No pitch change.
+            $filter = 'asplit[dry][w];[w]adelay=70,lowpass=f=900,aecho=1:0.6:90:0.4,volume=-12dB[wet];' +
+                '[dry][wet]amix=inputs=2:duration=longest:normalize=0,volume=4dB,alimiter=limit=0.75:attack=1:release=50:level=disabled'
         }
         if ($filter) {
             $encoded = Join-Path $PSScriptRoot ([System.IO.Path]::GetRandomFileName())
@@ -695,7 +760,7 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/textures/font/unicode_page_e7.png', $breezeNameGlyph),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
-) + $extraSounds + $guiFiles + $breezeEggLayers + @(
+) + $extraSounds + $breezeEggLayers + @(
     @("$cit/breeze_rod.properties", $breezeRodRule),
     @("$cit/breeze_rod.png", $breezeRod),
     @("$cit/breeze_spawn_egg.properties", $breezeEggRule),
@@ -715,6 +780,16 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @("assets/minecraft/textures/$breezeFigurePath.png", $breezeFigureTexture),
     @("assets/minecraft/textures/$breezeFigureWindPath.png", $breezeFigureWindTexture),
     @("assets/minecraft/textures/$breezeFigureWindPath.png.mcmeta", $breezeWindAnimation),
-    @("$randomEntity/iron_golem.properties", $wardenSkinRule),
-    @("$randomEntity/iron_golem2.png", $wardenSkin)
+    @('assets/minecraft/models/item/mossy_brick_monster_egg.json', $sonicBoomModel),
+    @("assets/minecraft/textures/$sonicBoomPath.png", $sonicBoomTexture),
+    @("assets/minecraft/textures/$sonicBoomPath.png.mcmeta", $breezeWindAnimation),
+    # OptiFine Emissive Textures: <name>_e.png is drawn again at full brightness. Only the Warden has one; no other pack
+    # or vanilla 1.8.9 texture name ends in _e. There is no sonic_boom_e: M5 never draws emissive overlays on item models
+    # (RenderItem asks a quad for its emissive copy before the quad's sprite is resolved, and caches the null).
+    @('assets/minecraft/optifine/emissive.properties', (Text "suffix.emissive=_e`n")),
+    @("assets/minecraft/${wardenTexturePath}_e.png", $wardenGlowTexture),
+    @('assets/minecraft/optifine/cem/iron_golem.jem', $wardenModel),
+    @("assets/minecraft/$wardenTexturePath.png", $wardenTexture),
+    # Plain texture path: stock 1.7.10/1.8.9 clients, and OptiFine with Custom Entity Models turned off.
+    @('assets/minecraft/textures/entity/iron_golem.png', $wardenSkin)
 ))
