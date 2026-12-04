@@ -4,8 +4,8 @@
 #   (also reads the 1.8.9 JAR for the vanilla glyph widths and the 1.21 sound from the launcher's assets folder)
 #
 # Mandown-pack.zip:
-#   - Item texture: OptiFine / MCPatcher CIT only (Lunar and other OptiFine-compatible clients read the same rules).
-#     Genuine totems (root NBT MandownCustomItem=TOTEM) show as the 1.21 totem; nothing else is retextured.
+#   - Totem texture: OptiFine / MCPatcher CIT for genuine totems (root NBT MandownCustomItem=TOTEM), plus a vanilla
+#     textures/items/record_11.png fallback so clients without OptiFine also see the totem (HCF keeps plain "11" discs out of the game).
 #     The mcpatcher/cit path is read by MCPatcher (1.7.10) and OptiFine (1.7.10-1.8.9, which also reads optifine/cit).
 #   - Mace: textures/items/gold_axe.png = the 1.21 mace sprite, so every gold axe looks like a Mace with the pack loaded (plain textures path, no OptiFine).
 #   - Rescue popup: private-use unicode page E0 (U+E000-U+E04F, no other pack has it), shipped as OptiFine's HD font
@@ -751,6 +751,8 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @("$cit/totem.properties", $totemRule),
     @("$cit/totem_name.properties", $nameRule),
     @("$cit/totem.png", $totem),
+    # Vanilla fallback (no OptiFine): every record_11 looks like the totem. HCF removes plain "11" discs from loot, chests and drops.
+    @('assets/minecraft/textures/items/record_11.png', $totem),
     @('assets/minecraft/textures/items/gold_axe.png', $mace),
     @('assets/minecraft/mcpatcher/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/textures/font/unicode_page_e0.png', $fontPage),

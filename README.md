@@ -3,8 +3,8 @@
 Legacy pack (pack_format 1) for 1.7.10 and 1.8.9 clients. The pack icon is the Mandown dragon.
 
 OptiFine / MCPatcher Custom Item Textures (CIT) make a genuine Totem of Undying (the server's "11" music disc, tagged with NBT `MandownCustomItem=TOTEM`) show as the Java totem. Totems issued as nether stars before the disc change are matched too (same NBT tag):
-- Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems; ordinary "11" discs keep their normal look.
-- Clients without CIT: the totem is a disc named Totem of Undying.
+- Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems.
+- Clients without CIT: `textures/items/record_11.png` is the totem too, so every "11" disc looks like a totem. HCF removes plain "11" discs from mob drops, containers and ground drops, so in practice only genuine totems show it. Old nether-star totems still look like nether stars without CIT.
 
 ### Mace (stock clients, no OptiFine needed)
 The pack also replaces `textures/items/gold_axe.png` with the 1.21 Mace sprite (read from the same 1.21 client JAR), so every gold axe shows the Mace on 1.7.10 and 1.8.9. This is a plain texture override, accepted tradeoff: any gold axe looks like a Mace. If a player declines the pack, the Mace still works, it just looks like a plain gold axe with its name and Uses lore.
