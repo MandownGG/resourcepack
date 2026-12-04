@@ -146,12 +146,30 @@ Head transform: model Y `m` renders at `1.7578125 + (1.25/16) * (translation + s
 
 Limits: all quads share the atlas animation phase, so every boom animates in sync and one that appears mid-loop starts mid-animation (the loop is 16 ticks). The quad takes world light at the stand's position; it is not full-bright as in 1.21. An emissive overlay (`sonic_boom_e.png`) was tried and does nothing in OptiFine 1.8.9 M5: `RenderItem` asks each item quad for its emissive copy before the quad's sprite is resolved and caches the empty answer, so item models never glow. M5 emissive overlays do work on mob textures (the Warden) and on block models. It is a flat plane, edge-on from the side, so the server must aim the head pose at each viewer. Staff holding `monster_egg:3` see the same plane.
 
+### Bard Staff (pack-v24)
+
+The Bard Staff is the crescent staff model, with a gem colour for each effect. Each effect has its own admin-only carrier item. The pack overrides that carrier's vanilla 1.8.9 item model with the full staff, so no CIT is needed. Stock, Lunar and OptiFine clients all get it. Every carrier model is self-contained, with no parent. It uses `textures/blocks/mandown/bard_staff_crescent_atlas.png` for the staff and a baked `bard_staff_crescent_gem_<effect>.png` for the gem, with no tint index. The sources are under `bard-staff/` and are copied into the ZIP unchanged. The server shows the idle white gem, and switches to an effect's gem only for the duration of a boost cast with the staff.
+
+| Effect | Carrier (material:data) | Item model |
+| --- | --- | --- |
+| Idle (white gem) | `monster_egg:2` (97:2) | `models/item/stone_brick_monster_egg.json` |
+| Speed | `monster_egg:0` (97:0) | `models/item/stone_monster_egg.json` |
+| Strength | `command_block` (137) | `models/item/command_block.json` |
+| Resistance | `sponge:1` (wet sponge, 19:1) | `models/item/sponge_wet.json` |
+| Regeneration | `bedrock` (7) | `models/item/bedrock.json` |
+| Jump Boost | `dragon_egg` (122) | `models/item/dragon_egg.json` |
+| Fire Resistance | `brown_mushroom_block` (99) | `models/item/brown_mushroom_block.json` |
+| Levitation | `command_block_minecart` (422) | `models/item/command_block_minecart.json` |
+| Invisibility | `red_mushroom_block` (100) | `models/item/red_mushroom_block.json` |
+
+Limits: every item of a carrier type shows as the staff. Mushroom blocks can be silk-touched in survival and would look like a Fire Resistance or Invisibility staff. This is cosmetic only. Barrier is not a carrier because it is a Mandown menu icon. Farmland, lit furnace and `44:2` cannot carry a model in 1.8.9: they render as the missing-model cube.
+
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:
 
 ```
-resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v16/Mandown-pack.zip
-resource-pack-hash=e9366fcfd3dd184af2fba3e3f6f0c2293e1b08f0
+resource-pack=https://github.com/MandownGG/resourcepack/releases/download/pack-v24/Mandown-pack.zip
+resource-pack-hash=ee17e3c901efa7236182b60f0cb5945ce0763bf3
 ```
 
 Players can also drop the ZIP into their `resourcepacks` folder by hand (useful on 1.7 clients that don't accept server packs).

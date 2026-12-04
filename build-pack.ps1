@@ -803,6 +803,12 @@ foreach ($map in (@(
 # Merged with vanilla sounds.json (no "replace"), so only the new events are added.
 $soundsJson = Text "{`n  `"mandown.totem.use`": {`n    `"category`": `"player`",`n    `"sounds`": [ `"mandown/totem_use`" ]`n  }$($extraEvents -join '')`n}`n"
 
+# Bard Staff crescent: one self-contained item model per effect carrier, copied unchanged from bard-staff\ (see README).
+$bardStaffRoot = Join-Path $PSScriptRoot 'bard-staff'
+$bardStaffFiles = @(Get-ChildItem $bardStaffRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
+    , @($_.FullName.Substring($bardStaffRoot.Length + 1).Replace('\', '/'), [IO.File]::ReadAllBytes($_.FullName))
+})
+
 $OutDir = [System.IO.Path]::GetFullPath($OutDir)
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
@@ -855,4 +861,4 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @("assets/minecraft/$wardenTexturePath.png", $wardenTexture),
     # Plain texture path: stock 1.7.10/1.8.9 clients, and OptiFine with Custom Entity Models turned off.
     @('assets/minecraft/textures/entity/iron_golem.png', $wardenSkin)
-))
+) + $bardStaffFiles)
