@@ -81,6 +81,54 @@ $mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta')
 $icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
 
 $cit = 'assets/minecraft/mcpatcher/cit/mandown'
+$grindstoneRule = Text "type=item`nitems=minecraft:cobblestone_wall`nnbt.MandownCustomItem=GRINDSTONE`ntexture=diamond_grindstone`nweight=10`n"
+$grindstoneIcon = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'diamond-grindstone.png'))
+$grindstoneBlockStatesPath = 'assets/minecraft/blockstates/stone_double_slab.json'
+$grindstoneStates = [Text.Encoding]::UTF8.GetString((Read-JarEntry $LegacyJar $grindstoneBlockStatesPath)) | ConvertFrom-Json
+$grindstoneStates.variants.all.model = 'mandown/diamond_grindstone'
+$grindstoneModelPath = 'assets/minecraft/models/block/mandown/diamond_grindstone.json'
+$grindstoneModel = [Text.Encoding]::UTF8.GetString((Read-JarEntry $ClientJar 'assets/minecraft/models/block/grindstone.json')) | ConvertFrom-Json
+$grindstoneModel.textures.pivot = 'blocks/mandown/grindstone_pivot'
+$grindstoneModel.textures.round = 'blocks/mandown/grindstone_round'
+$grindstoneModel.textures.side = 'blocks/mandown/grindstone_side'
+$grindstoneModel.textures.particle = '#side'
+$grindstoneModel.textures.leg = 'blocks/mandown/grindstone_leg'
+$grindstoneTextures = 'assets/minecraft/textures/blocks/mandown'
+$grindstoneFiles = @(
+    @($grindstoneBlockStatesPath, (Text (ConvertTo-Json -Depth 12 $grindstoneStates))),
+    @($grindstoneModelPath, (Text (ConvertTo-Json -Depth 12 $grindstoneModel))),
+    @("$grindstoneTextures/grindstone_pivot.png", (Read-JarEntry $ClientJar 'assets/minecraft/textures/block/grindstone_pivot.png')),
+    @("$grindstoneTextures/grindstone_leg.png", (Read-JarEntry $ClientJar 'assets/minecraft/textures/block/dark_oak_log.png')),
+    @("$cit/diamond_grindstone.properties", $grindstoneRule),
+    @("$cit/diamond_grindstone.png", $grindstoneIcon)
+)
+# Match the seven stone shades in both wheel sheets to pixels from the 1.8.9 diamond block.
+$diamondStream = [IO.MemoryStream]::new((Read-JarEntry $LegacyJar 'assets/minecraft/textures/blocks/diamond_block.png'))
+$diamond = [Drawing.Bitmap]::new($diamondStream)
+try {
+    $wheelColors = @{
+        104 = $diamond.GetPixel(0, 0); 116 = $diamond.GetPixel(15, 6); 127 = $diamond.GetPixel(13, 13)
+        143 = $diamond.GetPixel(11, 13); 154 = $diamond.GetPixel(13, 2); 167 = $diamond.GetPixel(4, 2)
+        180 = $diamond.GetPixel(2, 10)
+    }
+} finally { $diamond.Dispose(); $diamondStream.Dispose() }
+foreach ($part in 'round', 'side') {
+    $sheet = [IO.MemoryStream]::new((Read-JarEntry $ClientJar "assets/minecraft/textures/block/grindstone_$part.png"))
+    $source = [Drawing.Bitmap]::new($sheet)
+    $wheel = [Drawing.Bitmap]::new($source.Width, $source.Height)
+    try {
+        for ($y = 0; $y -lt $source.Height; $y++) {
+            for ($x = 0; $x -lt $source.Width; $x++) {
+                $pixel = $source.GetPixel($x, $y)
+                if ($pixel.A -eq 0) { continue }
+                if (-not $wheelColors.ContainsKey([int]$pixel.R)) { throw "Unexpected grindstone $part shade: $pixel" }
+                $wheel.SetPixel($x, $y, $wheelColors[[int]$pixel.R])
+            }
+        }
+        $grindstoneFiles += , @("$grindstoneTextures/grindstone_$part.png", (Get-PngBytes $wheel))
+    } finally { $wheel.Dispose(); $source.Dispose(); $sheet.Dispose() }
+}
+
 $windItem = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/wind_charge.png'
 $windRule = Text "type=item`nitems=minecraft:snowball`nnbt.MandownCustomItem=WIND_CHARGE`ntexture=wind_charge`nweight=10`n"
 $breezeRod = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/breeze_rod.png'
@@ -201,6 +249,7 @@ $sonicBoomModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered
 # Each custom part hangs off the golem part it replaces, so the golem's own walk, look and attack-raise animations drive it.
 # The animations move the golem pivots to the Warden's. Zero-depth planes use one face (the 1.8 renderer does not cull).
 # Golem left_leg/right_leg are the negative-X/positive-X legs, i.e. the Warden's right/left legs.
+# MandownMobs sets the synced sneaking flag only for the sonic windup. Cancel the parent arm rotation during that pose.
 $wardenTexturePath = 'textures/entity/mandown/warden'
 $wardenTendril = 'if(hurt_time > 0, 0.314 * cos(age * 2.25), 0.08 * sin(age * 0.12))'
 $wardenModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
@@ -231,12 +280,18 @@ $wardenModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
         [ordered]@{
             part = 'right_arm'; id = 'warden_right_arm'; attach = $false
             boxes = @(, [ordered]@{ textureOffset = @(44, 50); coordinates = @(-4, 0, -4, 8, 28, 8) })
-            animations = @(, [ordered]@{ 'right_arm.tx' = '-13'; 'right_arm.ty' = '-10'; 'right_arm.tz' = '1' })
+            animations = @(, [ordered]@{
+                'right_arm.tx' = '-13'; 'right_arm.ty' = '-10'; 'right_arm.tz' = '1'
+                'this.rx' = 'if(is_sneaking, 0.52 - right_arm.rx, 0)'
+            })
         },
         [ordered]@{
             part = 'left_arm'; id = 'warden_left_arm'; attach = $false
             boxes = @(, [ordered]@{ textureOffset = @(0, 58); coordinates = @(-4, 0, -4, 8, 28, 8) })
-            animations = @(, [ordered]@{ 'left_arm.tx' = '13'; 'left_arm.ty' = '-10'; 'left_arm.tz' = '1' })
+            animations = @(, [ordered]@{
+                'left_arm.tx' = '13'; 'left_arm.ty' = '-10'; 'left_arm.tz' = '1'
+                'this.rx' = 'if(is_sneaking, 0.52 - left_arm.rx, 0)'
+            })
         },
         [ordered]@{
             part = 'left_leg'; id = 'warden_right_leg'; attach = $false
@@ -762,7 +817,7 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/textures/font/unicode_page_e7.png', $breezeNameGlyph),
     @('assets/minecraft/sounds.json', $soundsJson),
     @('assets/minecraft/sounds/mandown/totem_use.ogg', $sound)
-) + $extraSounds + $breezeEggLayers + @(
+) + $extraSounds + $breezeEggLayers + $grindstoneFiles + @(
     @("$cit/breeze_rod.properties", $breezeRodRule),
     @("$cit/breeze_rod.png", $breezeRod),
     @("$cit/breeze_spawn_egg.properties", $breezeEggRule),
