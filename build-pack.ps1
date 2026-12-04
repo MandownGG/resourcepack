@@ -81,13 +81,18 @@ $mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta')
 $icon = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.png'))
 
 $cit = 'assets/minecraft/mcpatcher/cit/mandown'
+# Legacy grindstones crafted before vHCF 1.6.1 are cobblestone walls; OptiFine still gives them the icon.
 $grindstoneRule = Text "type=item`nitems=minecraft:cobblestone_wall`nnbt.MandownCustomItem=GRINDSTONE`ntexture=diamond_grindstone`nweight=10`n"
 $grindstoneIcon = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'diamond-grindstone.png'))
-$grindstoneBlockStatesPath = 'assets/minecraft/blockstates/stone_double_slab.json'
+# Placed station: the unobtainable petrified oak bottom slab (step:2). A slab is see-through to the 1.8 client,
+# so the floor and neighbours under the open model still render (a full block would cull them into holes).
+$grindstoneBlockStatesPath = 'assets/minecraft/blockstates/wood_old_slab.json'
 $grindstoneStates = [Text.Encoding]::UTF8.GetString((Read-JarEntry $LegacyJar $grindstoneBlockStatesPath)) | ConvertFrom-Json
-$grindstoneStates.variants.all.model = 'mandown/diamond_grindstone'
+$grindstoneStates.variants.'half=bottom'.model = 'mandown/diamond_grindstone'
 $grindstoneModelPath = 'assets/minecraft/models/block/mandown/diamond_grindstone.json'
 $grindstoneModel = [Text.Encoding]::UTF8.GetString((Read-JarEntry $ClientJar 'assets/minecraft/models/block/grindstone.json')) | ConvertFrom-Json
+# 1.8.9 has no block/block model; a missing parent fails the whole model (the purple and black cube).
+$grindstoneModel.PSObject.Properties.Remove('parent')
 $grindstoneModel.textures.pivot = 'blocks/mandown/grindstone_pivot'
 $grindstoneModel.textures.round = 'blocks/mandown/grindstone_round'
 $grindstoneModel.textures.side = 'blocks/mandown/grindstone_side'
@@ -97,6 +102,8 @@ $grindstoneTextures = 'assets/minecraft/textures/blocks/mandown'
 $grindstoneFiles = @(
     @($grindstoneBlockStatesPath, (Text (ConvertTo-Json -Depth 12 $grindstoneStates))),
     @($grindstoneModelPath, (Text (ConvertTo-Json -Depth 12 $grindstoneModel))),
+    # Held item: monster_egg:1 (cobblestone silverfish block) shows the 3D grindstone, like 1.21. No CIT needed.
+    @('assets/minecraft/models/item/cobblestone_monster_egg.json', (Text '{"parent":"block/mandown/diamond_grindstone","display":{"thirdperson":{"rotation":[10,-45,170],"translation":[0,1.5,-2.75],"scale":[0.375,0.375,0.375]}}}')),
     @("$grindstoneTextures/grindstone_pivot.png", (Read-JarEntry $ClientJar 'assets/minecraft/textures/block/grindstone_pivot.png')),
     @("$grindstoneTextures/grindstone_leg.png", (Read-JarEntry $ClientJar 'assets/minecraft/textures/block/dark_oak_log.png')),
     @("$cit/diamond_grindstone.properties", $grindstoneRule),
