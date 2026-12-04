@@ -846,8 +846,11 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @('assets/minecraft/models/item/mossy_brick_monster_egg.json', $sonicBoomModel),
     @("assets/minecraft/textures/$sonicBoomPath.png", $sonicBoomTexture),
     @("assets/minecraft/textures/$sonicBoomPath.png.mcmeta", $breezeWindAnimation),
-    # No emissive overlay (warden_e.png): Lunar's 1.8 OptiFine draws a missing texture full-bright over the whole
-    # Warden on the emissive pass. The glow layers are already baked into warden.png.
+    # OptiFine Emissive Textures: <name>_e.png is drawn again at full brightness. Only the Warden has one; no other pack
+    # or vanilla 1.8.9 texture name ends in _e. There is no sonic_boom_e: M5 never draws emissive overlays on item models
+    # (RenderItem asks a quad for its emissive copy before the quad's sprite is resolved, and caches the null).
+    @('assets/minecraft/optifine/emissive.properties', (Text "suffix.emissive=_e`n")),
+    @("assets/minecraft/${wardenTexturePath}_e.png", $wardenGlowTexture),
     @('assets/minecraft/optifine/cem/iron_golem.jem', $wardenModel),
     @("assets/minecraft/$wardenTexturePath.png", $wardenTexture),
     # Plain texture path: stock 1.7.10/1.8.9 clients, and OptiFine with Custom Entity Models turned off.
