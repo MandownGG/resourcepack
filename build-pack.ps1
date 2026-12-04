@@ -257,7 +257,7 @@ $sonicBoomModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered
 # Each custom part hangs off the golem part it replaces, so the golem's own walk, look and attack-raise animations drive it.
 # The animations move the golem pivots to the Warden's. Zero-depth planes use one face (the 1.8 renderer does not cull).
 # Golem left_leg/right_leg are the negative-X/positive-X legs, i.e. the Warden's right/left legs.
-# MandownMobs sets the synced sneaking flag only for the sonic windup. Cancel the parent arm rotation during that pose.
+# No is_sneaking arm pose: since v18 it turned the whole Warden into the missing texture on Lunar 1.8.
 $wardenTexturePath = 'textures/entity/mandown/warden'
 $wardenTendril = 'if(hurt_time > 0, 0.314 * cos(age * 2.25), 0.08 * sin(age * 0.12))'
 $wardenModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
@@ -290,7 +290,6 @@ $wardenModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
             boxes = @(, [ordered]@{ textureOffset = @(44, 50); coordinates = @(-4, 0, -4, 8, 28, 8) })
             animations = @(, [ordered]@{
                 'right_arm.tx' = '-13'; 'right_arm.ty' = '-10'; 'right_arm.tz' = '1'
-                'this.rx' = 'if(is_sneaking, 0.52 - right_arm.rx, 0)'
             })
         },
         [ordered]@{
@@ -298,7 +297,6 @@ $wardenModel = Text (ConvertTo-Json -Depth 9 -Compress -InputObject ([ordered]@{
             boxes = @(, [ordered]@{ textureOffset = @(0, 58); coordinates = @(-4, 0, -4, 8, 28, 8) })
             animations = @(, [ordered]@{
                 'left_arm.tx' = '13'; 'left_arm.ty' = '-10'; 'left_arm.tz' = '1'
-                'this.rx' = 'if(is_sneaking, 0.52 - left_arm.rx, 0)'
             })
         },
         [ordered]@{
