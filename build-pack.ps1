@@ -96,7 +96,8 @@ $grindstoneModel.PSObject.Properties.Remove('parent')
 $grindstoneModel.textures.pivot = 'blocks/mandown/grindstone_pivot'
 $grindstoneModel.textures.round = 'blocks/mandown/grindstone_round'
 $grindstoneModel.textures.side = 'blocks/mandown/grindstone_side'
-$grindstoneModel.textures.particle = '#side'
+# Direct path: 1.8.9 resolves a '#' particle that points into its own model's textures to missingno.
+$grindstoneModel.textures.particle = 'blocks/mandown/grindstone_side'
 $grindstoneModel.textures.leg = 'blocks/mandown/grindstone_leg'
 $grindstoneTextures = 'assets/minecraft/textures/blocks/mandown'
 $grindstoneFiles = @(
@@ -581,7 +582,7 @@ $windEntityModel = Text @'
 {
   "textures": {
     "wind": "items/mandown_wind_charge_entity",
-    "particle": "#wind"
+    "particle": "items/mandown_wind_charge_entity"
   },
   "elements": [
     {
