@@ -6,8 +6,8 @@ OptiFine / MCPatcher Custom Item Textures (CIT) make a genuine Totem of Undying 
 - Clients with CIT (OptiFine, MCPatcher, Lunar and other OptiFine-compatible clients): totems look like totems.
 - Clients without CIT: `textures/items/record_11.png` is the totem too, so every "11" disc looks like a totem. HCF removes plain "11" discs from mob drops, containers and ground drops, so in practice only genuine totems show it. Old nether-star totems still look like nether stars without CIT.
 
-### Mace (stock clients, no OptiFine needed)
-The pack also replaces `textures/items/gold_axe.png` with the 1.21 Mace sprite (read from the same 1.21 client JAR), so every gold axe shows the Mace on 1.7.10 and 1.8.9. This is a plain texture override, accepted tradeoff: any gold axe looks like a Mace. If a player declines the pack, the Mace still works, it just looks like a plain gold axe with its name and Uses lore.
+### Mace (CIT)
+The Mace is a golden axe. Two CIT rules in `mcpatcher/cit/mandown/` give it the 1.21 Mace sprite (read from the same 1.21 client JAR): `mace.properties` matches the server's root NBT `MandownCustomItem=MACE`, and `mace_name.properties` matches the exact name `§bMace` (keep in sync with `MACE.DISPLAY_NAME` in HCF's `customitems.yml`; anvils strip section signs, so a renamed axe cannot match). Plain golden axes keep the vanilla sprite. Clients without CIT (stock 1.8.9) and players who decline the pack see a golden axe with the Mace's name and Uses lore.
 
 **Smash sounds:** two new sound events (added through `sounds.json`, merged with vanilla) carry the Java 1.21 Mace sounds: `mandown.mace.smash` (all four variants of `item.mace.smash_ground`) and `mandown.mace.smash_heavy` (`item.mace.smash_ground_heavy`). The `.ogg` files are copied unchanged from the launcher's 1.21 assets. HCF plays them to players who loaded the pack; players without the pack hear the vanilla fallback sound instead.
 
@@ -146,23 +146,30 @@ Head transform: model Y `m` renders at `1.7578125 + (1.25/16) * (translation + s
 
 Limits: all quads share the atlas animation phase, so every boom animates in sync and one that appears mid-loop starts mid-animation (the loop is 16 ticks). The quad takes world light at the stand's position; it is not full-bright as in 1.21. An emissive overlay (`sonic_boom_e.png`) was tried and does nothing in OptiFine 1.8.9 M5: `RenderItem` asks each item quad for its emissive copy before the quad's sprite is resolved and caches the empty answer, so item models never glow. M5 emissive overlays do work on mob textures (the Warden) and on block models. It is a flat plane, edge-on from the side, so the server must aim the head pose at each viewer. Staff holding `monster_egg:3` see the same plane.
 
-### Bard Staff (pack-v24)
+### Giltwood Bard Staff
 
-The Bard Staff is the crescent staff model, with a gem colour for each effect. Each effect has its own admin-only carrier item. The pack overrides that carrier's vanilla 1.8.9 item model with the full staff, so no CIT is needed. Stock, Lunar and OptiFine clients all get it. Every carrier model is self-contained, with no parent. It uses `textures/blocks/mandown/bard_staff_crescent_atlas.png` for the staff and a baked `bard_staff_crescent_gem_<effect>.png` for the gem, with no tint index. The sources are under `bard-staff/` and are copied into the ZIP unchanged. The server shows the idle white gem, and switches to an effect's gem only for the duration of a boost cast with the staff.
+On OptiFine 1.8.9 the pack selects the Giltwood staff for a golden hoe tagged `MandownCustomItem=BARD_STAFF`. Its holographic cube floats inside the crescent, standing on one corner, and turns once every 9.6 seconds. Stock 1.8.9, players without the pack and OptiFine with Custom Items off see a plain golden hoe.
 
-| Effect | Carrier (material:data) | Item model |
+| Rule | Matches | Model |
 | --- | --- | --- |
-| Idle (white gem) | `monster_egg:2` (97:2) | `models/item/stone_brick_monster_egg.json` |
-| Speed | `monster_egg:0` (97:0) | `models/item/stone_monster_egg.json` |
-| Strength | `command_block` (137) | `models/item/command_block.json` |
-| Resistance | `sponge:1` (wet sponge, 19:1) | `models/item/sponge_wet.json` |
-| Regeneration | `bedrock` (7) | `models/item/bedrock.json` |
-| Jump Boost | `dragon_egg` (122) | `models/item/dragon_egg.json` |
-| Fire Resistance | `brown_mushroom_block` (99) | `models/item/brown_mushroom_block.json` |
-| Levitation | `command_block_minecart` (422) | `models/item/command_block_minecart.json` |
-| Invisibility | `red_mushroom_block` (100) | `models/item/red_mushroom_block.json` |
+| `giltwood_idle.properties` (weight 100) | `golden_hoe` + `BARD_STAFF`, any or no gem tag | `giltwood_idle.json` |
+| `giltwood_<effect>.properties` (weight 110) | also `MandownStaffGem=<effect>` | `giltwood_<effect>.json` |
+| `giltwood_<effect>_in.properties` (weight 110) | also `MandownStaffGem=<effect>_in` | `giltwood_<effect>_in.json` |
+| `giltwood_<effect>_out.properties` (weight 110) | also `MandownStaffGem=<effect>_out` | `giltwood_<effect>_out.json` |
 
-Limits: every item of a carrier type shows as the staff. Mushroom blocks can be silk-touched in survival and would look like a Fire Resistance or Invisibility staff. This is cosmetic only. Barrier is not a carrier because it is a Mandown menu icon. Farmland, lit furnace and `44:2` cannot carry a model in 1.8.9: they render as the missing-model cube.
+The effects are speed, strength, resistance, regeneration, jump_boost, fire_resistance, levitation and invisibility. Each `giltwood_<state>.json` is self-contained on `item/mandown_giltwood` and only chooses textures. No vanilla item model is overridden.
+
+**How the cube is drawn.** The cube's lines are real quads, so they are straight at any distance. A 1.8 model cannot move, so each group of four poses has its own quads, and a 64x64 gate sprite (`giltwood_<effect>_1..16.png`) shows them on those four ticks only. Each line quad carries a 45-degree band that shifts sideways one step per tick, which carries the line through the four poses. The core's fill is a stack of exact cube cross-sections in `giltwood_<effect>_0.png` (80x80, 64 frames), behind straight lines on the core's edges.
+
+**Transitions.** `<effect>_in` sends waves of the effect colour outward from the core over the white frame, and `<effect>_out` sends white waves over the effect colour. The wave loops every 16 ticks on the client's texture clock, so it cannot start on the cast tick. Hold a transition state for 32 ticks (two waves); 16 is the shortest that shows a full wave. The transition models reuse the idle and effect sprites.
+
+**Cost.** 153 animated sprites, 6.64M animated texels, about 104K texels uploaded per tick (a gate uploads only on the ticks its frame changes). One model has 3,792 cube quads, and one item draw costs about 0.23 ms on the test rig. `SLOT`, `DEPTH` and `WIDTH` at the top of `tools/build_giltwood.py` trade line accuracy against quad count. With OptiFine Smart Animations on (off by default) a stale pose can show for up to 3.2 seconds after the staff comes into view.
+
+**Display.** `firstperson`, `thirdperson`, `gui` and `fixed` are unchanged. `ground` is rotation [0,0,-45], translation [0,4.5,0], scale 0.9, so a dropped staff leans like a dropped sword and reads a little larger than one.
+
+**Optional smooth cube on standalone OptiFine HD U M5.** Install the standard 1.8.9 M5 profile first. Extract `Mandown-Giltwood-Client-1.8.9.zip` into the launcher's Minecraft directory so its `libraries` and `versions` folders merge with the existing ones. Create a launcher installation using version `1.8.9-Mandown-Giltwood-M5`, enable the matching `Mandown-pack.zip` and turn on Custom Items. Each player who selects this profile sees the six-faced outer frame and its smaller solid core turn about the corner-to-corner axis once every 9.6 seconds. Players using the ordinary M5 profile see the pack animation. The server supplies the same Bard colors to both.
+
+**Source.** The assets are checked into `bard-staff/` and copied into the ZIP unchanged by `build-pack.ps1`. Run `python tools/build_giltwood.py` with NumPy and Pillow to regenerate them; it reads the gem colors from `tools/gem-palettes/<effect>.png` (`default.png` is idle).
 
 ## Download (for server.properties)
 Each version is a GitHub release. Point the server at the release asset and set its SHA-1:

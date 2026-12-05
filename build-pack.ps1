@@ -7,7 +7,8 @@
 #   - Totem texture: OptiFine / MCPatcher CIT for genuine totems (root NBT MandownCustomItem=TOTEM), plus a vanilla
 #     textures/items/record_11.png fallback so clients without OptiFine also see the totem (HCF keeps plain "11" discs out of the game).
 #     The mcpatcher/cit path is read by MCPatcher (1.7.10) and OptiFine (1.7.10-1.8.9, which also reads optifine/cit).
-#   - Mace: textures/items/gold_axe.png = the 1.21 mace sprite, so every gold axe looks like a Mace with the pack loaded (plain textures path, no OptiFine).
+#   - Mace: CIT shows the 1.21 mace sprite on golden axes tagged MandownCustomItem=MACE (or named exactly the Mace's name); plain gold axes stay vanilla.
+#   - Giltwood Bard Staff: CIT models on golden hoes tagged MandownCustomItem=BARD_STAFF, one per MandownStaffGem (files in bard-staff\, made by tools/build_giltwood.py).
 #   - Rescue popup: private-use unicode page E0 (U+E000-U+E04F, no other pack has it), shipped as OptiFine's HD font
 #     mcpatcher/font/unicode_page_e0.png: OptiFine drops mcpatcher textures on every resource reload, so the page never gets
 #     stuck as the missing texture after the pack unloads (1.7/1.8 bug). A plain textures/font copy covers clients without OptiFine. Holds the 1.11+ totem animation (40 frames, rising and sinking variants)
@@ -74,7 +75,6 @@ function Write-Pack([string]$path, [object[]]$files) {
 }
 
 $totem = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/totem_of_undying.png'
-# Stock-client override: every gold axe shows the Mace sprite (1.7.10 / 1.8.9 read textures/items/gold_axe.png, no OptiFine needed).
 $mace = Read-JarEntry $ClientJar 'assets/minecraft/textures/item/mace.png'
 $mcmeta = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'pack.mcmeta'))
 # Mandown dragon logo (Mandown_logos\4.png, cropped onto the logo set's dark background), shown in the pack list.
@@ -663,6 +663,10 @@ $totemRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`nt
 # Fallback for CIT versions that only match display tags: the exact colored name. Anvils strip section signs,
 # so players cannot forge it by renaming a disc. Keep in sync with customitems.yml TOTEM.DISPLAY_NAME ('&6&lTotem of Undying').
 $nameRule = Text "type=item`nitems=minecraft:record_11 minecraft:nether_star`ntexture=totem`nnbt.display.Name=$([char]0xA7)6$([char]0xA7)lTotem of Undying`n$($lore)weight=10`n"
+# Mace: only golden axes the server tagged, or named exactly like the Mace (customitems.yml MACE.DISPLAY_NAME '&bMace';
+# anvils strip section signs, so a renamed axe cannot match). Plain golden axes keep the vanilla sprite.
+$maceRule = Text "type=item`nitems=minecraft:golden_axe`ntexture=mace`nnbt.MandownCustomItem=MACE`nweight=10`n"
+$maceNameRule = Text "type=item`nitems=minecraft:golden_axe`ntexture=mace`nnbt.display.Name=$([char]0xA7)bMace`nweight=10`n"
 
 # Popup animation: the 1.11+ totem animation (GameRenderer, 40 ticks), pre-rendered one frame per character on unicode page E0
 # at 512x512 (32 px cells; 1.7/1.8 scale pages by texture size). Per tick t: f = t/40,
@@ -803,7 +807,7 @@ foreach ($map in (@(
 # Merged with vanilla sounds.json (no "replace"), so only the new events are added.
 $soundsJson = Text "{`n  `"mandown.totem.use`": {`n    `"category`": `"player`",`n    `"sounds`": [ `"mandown/totem_use`" ]`n  }$($extraEvents -join '')`n}`n"
 
-# Bard Staff crescent: one self-contained item model per effect carrier, copied unchanged from bard-staff\ (see README).
+# Giltwood Staff: shared geometry, animated effect palettes and OptiFine CIT rules, copied unchanged from bard-staff\ (see README).
 $bardStaffRoot = Join-Path $PSScriptRoot 'bard-staff'
 $bardStaffFiles = @(Get-ChildItem $bardStaffRoot -Recurse -File | Sort-Object FullName | ForEach-Object {
     , @($_.FullName.Substring($bardStaffRoot.Length + 1).Replace('\', '/'), [IO.File]::ReadAllBytes($_.FullName))
@@ -820,7 +824,9 @@ Write-Pack (Join-Path $OutDir 'Mandown-pack.zip') (@(
     @("$cit/totem.png", $totem),
     # Vanilla fallback (no OptiFine): every record_11 looks like the totem. HCF removes plain "11" discs from loot, chests and drops.
     @('assets/minecraft/textures/items/record_11.png', $totem),
-    @('assets/minecraft/textures/items/gold_axe.png', $mace),
+    @("$cit/mace.properties", $maceRule),
+    @("$cit/mace_name.properties", $maceNameRule),
+    @("$cit/mace.png", $mace),
     @('assets/minecraft/mcpatcher/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/textures/font/unicode_page_e0.png', $fontPage),
     @('assets/minecraft/font/glyph_sizes.bin', $glyphSizes),
