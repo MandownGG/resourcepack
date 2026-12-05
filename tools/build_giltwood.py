@@ -196,26 +196,56 @@ def staff_art(contact_y):
         "wine": ["291926","452033","70283B","933446","B34850","D06361","E58A77","F2ADA0"],
         "teal": ["153039","1B4850","215E64","307679","4D9690","75B7AB","B0D8C9","DDFFEE"],
         "bark": ["271F27","392B30","4B3735","61483F","7A5A49","977958","B49670","CCAF83"],
-        "shadow_gold": ["5A3F12","6E4E17","7C5A1C","8A6420","A1752A","B8862E","CC9A3E","DDAE52"],
+        "umber": ["2A2026","422C2D","593932","724935","905E41","AC7956","C79770","DFB894"],
     }
-    palette = Image.new("RGB",(32,32))
+    # The crescent's concave side, painted in umber. Columns run along the inside of the C from the upper
+    # tip to the lower tip. Rows 0-7 are the rim face from back edge to front edge, rows 8-11 the step
+    # slivers beside it, rows 12-15 the bevel's catch-light.
+    inner = (
+        "4444444444433333333333333222222222333333333333333333333444444444",
+        "4444433333333333222222222222222222222223333333333222223333443344",
+        "3344433333332233322211111222222222222222222222222222333333332233",
+        "3333333322222222222211111111111111111222222222222222222233333333",
+        "3333333332222222222211111111111111111112222222222222222223333333",
+        "3333333333333322222222222111111122222222332112233333333334444333",
+        "4444444333333333332222222222222222233322233333333333333333334444",
+        "4444444444433333333333333222222222333333333333333333333444444444",
+        "5555555555544444444444444333333333444444444444444444444555555555",
+        "5555555555544444444444444333333333444444444444444444444555555555",
+        "5555555555544444444444444333333333444444444444444444444555555555",
+        "5555555555544444444444444333333333444444444444444444444555555555",
+        "6666666666655555555555555444444444555555555555555555555666666666",
+        "6666666666655555555555555444444444555555555555555555555666666666",
+        "6666666666655555555555555444444444555555555555555555555666666666",
+        "6666666666655555555555555444444444555555555555555555555666666666",
+    )
+    palette = Image.new("RGB",(64,64))
     pp = ImageDraw.Draw(palette)
     for row, colors in enumerate(ramps.values()):
         for k, color in enumerate(colors):
-            pp.rectangle((k*4,row*4,k*4+3,row*4+3),fill="#"+color)
+            pp.rectangle((k*8,row*8,k*8+7,row*8+7),fill="#"+color)
+    assert len(ramps)==6 and len(inner)==16 and all(len(r)==64 for r in inner)
+    for row, tones in enumerate(inner):
+        for k, tone in enumerate(tones):
+            palette.putpixel((k,48+row),tuple(bytes.fromhex(ramps["umber"][int(tone)])))
     el = []
-    def block(x,y,w,h,d,mat,tone=4,angle=0,z=8,wood=False,inner_face=None,inner_tone=0):
+    def block(x,y,w,h,d,mat,tone=4,angle=0,z=8,wood=False,inner_face=None,inner_uv=None):
         lo=[x-w/2,y-h/2,z-d/2]; hi=[x+w/2,y+h/2,z+d/2]
         faces={}
         shifts={"south":0,"north":-1,"west":0,"east":-2,"up":1,"down":-2}
         for i,(face,shift) in enumerate(shifts.items()):
-            face_mat,value=("shadow_gold",inner_tone) if face==inner_face else (mat,tone+shift)
-            u=2*max(0,min(7,value))+.5; v=2*list(ramps).index(face_mat)+.5
+            u=2*max(0,min(7,tone+shift))+.5; v=2*list(ramps).index(mat)+.5
             uv=[u,v,u+1,v+1]; tex="#metal"
             if wood and i<4:
                 u=i*4+.25
                 uv=[u, (16-hi[1])*0.49, u+3.5, (16-lo[1])*0.49]; tex="#timber"
             faces[face]={"uv":[round(a,4) for a in uv],"texture":tex}
+            if face==inner_face:
+                # The strip runs along the bar. On an east face the bar runs down, so the strip is turned.
+                start,end,back,front=inner_uv
+                faces[face]={"uv":[round(a,4) for a in ((start,front,end,back) if face=="down" else (start,back,end,front))],"texture":tex}
+                if face=="east":
+                    faces[face]["rotation"]=90
         part={"from":[round(a,4) for a in lo],"to":[round(a,4) for a in hi],"faces":faces}
         if angle:
             assert angle in (-45,-22.5,22.5,45)
@@ -234,36 +264,35 @@ def staff_art(contact_y):
         vertical=round(heading/90)%2
         angle=heading-round(heading/90)*90
         inner_face=("west" if dy>0 else "east") if vertical else ("down" if dx<0 else "up")
-        # One warm deep gold per link on the whole concave rim, darkest in the deepest part of the curve.
-        # Neighbouring links differ by one tone at most, so the rim reads as one surface in shadow.
-        deep=(5,4,3,2,2,2,3,4,5,5)[i]
-        for breadth,offset,depth,material,value,inner_tone in (
-            (1,0, .75+.45*width,"bronze",3 if i in (3,4,5) else 4,deep),
-            (.79,.045,.93+.45*width,"gold",tone,deep),
-            (.30,.285,1.03+.45*width,"gold",min(7,tone+1),deep)):
+        assert inner_face in ("up","down","east")
+        # Where this link sits on the painted strip, mitre overlap included, as UV. u1 is the low-x end.
+        total=sum(link[1] for link in links); done=sum(link[1] for link in links[:i])
+        start,end=[16*max(0,min(1,(done+at)/total)) for at in (-min(1.48,width*.47)/2,length+min(1.48,width*.47)/2)]
+        if not vertical and dx<0:
+            start,end=end,start
+        for breadth,offset,depth,material,value,band in (
+            (1,0, .75+.45*width,"bronze",3 if i in (3,4,5) else 4,(12,14)),
+            (.79,.045,.93+.45*width,"gold",tone,(14.25,14.75)),
+            (.30,.285,1.03+.45*width,"gold",min(7,tone+1),(15.25,15.75))):
             along=length+min(1.48,width*.47)
             w,h=(breadth*width,along) if vertical else (along,breadth*width)
-            # The concave rim keeps the original bronze faces: Cody chose them over a recoloured gold.
-            block(cx-dy*offset*width,cy+dx*offset*width,w,h,depth+.014*i,material,value,angle)
-        # Wind down the lower-left bar to the heel. Clear the spine in width and the bevel in depth.
-        turns=()
-        if i==5:
-            turns=((.34,.20,3),(.65,.22,4))
-        elif i==6:
-            turns=((.25,.21,4),(.51,.19,3),(.75,.25,5))
-        for spot,band,value in turns:
-            w,h=(width+.08,band) if vertical else (band,width+.08)
-            block(x+dx*length*spot,y+dy*length*spot,w,h,1.11+.45*width+.014*i,"wine",value,angle)
+            block(cx-dy*offset*width,cy+dx*offset*width,w,h,depth+.014*i,material,value,angle,
+                  inner_face=inner_face,inner_uv=(start,end,*band))
+        # A cord tied on in a hurry: three uneven turns right round the bar, proud of it on every side.
+        # Each turn is place along the link, band, slack across the bar, tone.
+        for spot,band,slack,value in {6:((.595,.14,.21,4),(.64,.11,.29,3),(.70,.17,.24,4))}.get(i,()):
+            w,h=(width+slack,band) if vertical else (band,width+slack)
+            block(x+dx*length*spot,y+dy*length*spot,w,h,1.13+.45*width+.014*i,"wine",value,angle)
         x+=dx*length; y+=dy*length
 
     # The post seats directly in the crescent and meets the cube's lowest corner.
     block(7.8,16.05,2.65,2.6,2.65,"bronze",3,45)
     block(7.8,16.05,1.9,1.9,2.86,"gold",4,45)
     block(7.8,16.05,.82,.82,2.97,"teal",4,45)
-    # Sink the heel of the forging into the crest. Its upper facets meet the pin.
-    block(8,18.23,1.54,.38,1.14,"bronze",4)
-    block(8,18.34,1.13,1.13,.94,"gold",4,45)
-    # No pin: the cube floats clear of the crescent.
+    # A low gold socket with two claws under the cube. The cube floats clear of them.
+    block(8,18.32,1.48,.24,1.10,"gold",3)
+    block(7.31,18.66,.20,.73,.46,"gold",5,22.5)
+    block(8.69,18.66,.20,.73,.46,"gold",5,-22.5)
 
     # A dogleg above and below the grip, with a projecting knot and a peeled stave.
     for x,y,w,h,d,angle in ((7.84,11.93,2.0,6.55,1.84,0),(8.21,8.15,2.12,2.32,2.0,22.5),
@@ -285,18 +314,61 @@ def staff_art(contact_y):
     block(8.25,-5.79,.34,2.08,.18,"bark",5,-22.5,z=8.79)
     block(7.80,-6.83,.18,.71,.15,"bark",6,z=8.84)
     block(7.67,12.48,.82,.23,.15,"bronze",3,-22.5,z=9.05)
-    # The loose end slips off the last turn, bends under its weight, then forks.
-    block(3.26,16.44,.50,1.55,.38,"wine",4,-22.5,z=8.92)
-    block(2.99,14.50,.37,2.70,.35,"wine",3,z=8.92)
-    block(3.36,14.93,.28,1.85,.29,"wine",4,22.5,z=8.98)
+    # A strand crosses the turns on the front face into the knot. The two ends hang from it under their
+    # own weight, close together, the longer one with a slight jog.
+    block(3.71,17.90,.14,1.16,.14,"wine",5,-22.5,z=9.18)
+    block(3.50,17.39,.45,.32,.35,"wine",4,22.5,z=9.28)
+    block(3.60,16.80,.13,1.10,.15,"wine",4,z=9.24)
+    block(3.43,16.91,.15,.98,.16,"wine",3,z=9.24)
+    block(3.37,16.04,.14,.82,.15,"wine",3,z=9.24)
 
-    # Stave shading: straight grain only, five tones, lit from the top-left. Each side face owns
-    # eight columns. South is the lit front, west the half-lit left, north and east fall into shade.
-    timber=Image.new("RGB",(32,32)); pen=ImageDraw.Draw(timber)
-    wood=["#"+c for c in ramps["bark"]]
-    for side,tones in enumerate(((4,5,5,4,4,3,3,3),(1,1,2,2,3,3,2,2),(3,4,4,4,3,3,3,3),(3,3,2,2,2,1,1,1))):
-        for col,tone in enumerate(tones):
-            pen.line((8*side+col,0,8*side+col,31),fill=wood[tone])
+    # Weathered stave, one bark tone per texel. Each side face owns seven columns and rows follow height,
+    # top of the shaft first. South is the lit front, west half-lit, north and east in shade.
+    # Grain drifts and parts round two knots (west rows 3-7, south rows 18-23). Checks run along the
+    # north grain and into the south foot. The grip is polished pale. Grime sits above and below it.
+    south = (
+        "5544433", "5544433", "4554443", "4554433", "4455433",
+        "3445543", "3344543", "3344433", "3444333", "4554433",
+        "5555443", "5655443", "5665544", "5665544", "5565544", "4555443",
+        "3444333", "3444433", "4455543", "4553354", "4532254",
+        "4543354", "4454453", "4455543", "4554443",
+        "4553443", "4542443", "4542343", "3441333", "3441233",
+        "3441233", "3441233",
+    )
+    # North is written in UV order. Its high shoulder reads on the left in-game.
+    north = (
+        "1122333", "1122333", "1122233", "1112233", "1112233",
+        "1122332", "1222332", "1122221", "1122221", "1222332",
+        "1223332", "1223232", "1223132", "1223133", "1223233", "1223333",
+        "1122222", "1122222", "1222332", "1223332", "1233322",
+        "1233322", "2233222", "2233221", "2223321",
+        "1223321", "1222321", "1122221", "1122211", "1112211",
+        "1112211", "1112211",
+    )
+    west = (
+        "4443332", "4443332", "4444332", "4544332", "4524332",
+        "4512432", "3422432", "3344332", "3333322", "3444332",
+        "4444332", "4444432", "4454433", "4454443", "4554443", "4444333",
+        "3333222", "3333222", "4433322", "4433322", "4443322",
+        "3444332", "3444332", "3443332", "4343332",
+        "5344332", "5344332", "4343322", "3333222", "3332222",
+        "3332222", "3332222",
+    )
+    east = (
+        "3322211", "3322211", "3332221", "2332221", "2332211",
+        "2232210", "2233210", "2222110", "2222110", "2332211",
+        "2333221", "3332221", "3322221", "3322211", "3322211", "3322221",
+        "2222111", "2222111", "3222211", "3322211", "3322221",
+        "2332221", "2333221", "2233321", "2233322",
+        "2233222", "2333221", "2322221", "2222111", "2221111",
+        "2221111", "2221111",
+    )
+    timber=Image.new("RGB",(32,32))
+    for side,rows in enumerate((south,north,west,east)):
+        assert len(rows)==32 and all(len(row)==7 for row in rows)
+        for y,row in enumerate(rows):
+            for x,tone in enumerate(row+row[-1]):
+                timber.putpixel((8*side+x,y),tuple(bytes.fromhex(ramps["bark"][int(tone)])))
     display={k:dict(rotation=r,translation=t,scale=[s]*3) for k,(r,t,s) in {
         "thirdperson":([0,90,-80],[0,1.25,-1.5],.61),"firstperson":([0,-135,0],[0,4.5,1],.75),
         "gui":([0,0,45],[.5,-1,0],.59),"ground":([0,0,-45],[0,4.5,0],.9),
