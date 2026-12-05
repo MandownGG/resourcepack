@@ -290,23 +290,16 @@ def staff_art(contact_y):
     block(2.99,14.50,.37,2.70,.35,"wine",3,z=8.92)
     block(3.36,14.93,.28,1.85,.29,"wine",4,22.5,z=8.98)
 
-    # Hand-placed longitudinal grain. Dark forked checks and pale torn cambium
-    # occupy different parts of the shaft instead of repeating across the grip.
+    # Stave shading: straight grain only, five tones, lit from the top-left. Each side face owns
+    # eight columns. South is the lit front, west the half-lit left, north and east fall into shade.
     timber=Image.new("RGB",(32,32)); pen=ImageDraw.Draw(timber)
     wood=["#"+c for c in ramps["bark"]]
-    for side in range(4):
-        ox=8*side
-        for col,tone in enumerate((2,3,4,4,3,3,2,1)):
-            pen.line((ox+col,0,ox+col,31),fill=wood[max(1,tone-(side in (1,3)))])
-        for start,run,base in ((1,6,3),(10,7,5),(21,8,2)):
-            col=1+(base+side)%5
-            pen.line((ox+col,start,ox+col,start+run//2,ox+col-1,start+run//2+1,ox+col-1,start+run),fill=wood[1])
-        pen.line((ox+4,2+side,ox+4,5+side,ox+3,6+side,ox+3,8+side),fill=wood[6])
-        pen.line((ox+2,22-side,ox+2,25-side),fill=wood[5])
-        pen.line((ox+5,16,ox+4,17,ox+4,20),fill=wood[0])
+    for side,tones in enumerate(((4,5,5,4,4,3,3,3),(1,1,2,2,3,3,2,2),(3,4,4,4,3,3,3,3),(3,3,2,2,2,1,1,1))):
+        for col,tone in enumerate(tones):
+            pen.line((8*side+col,0,8*side+col,31),fill=wood[tone])
     display={k:dict(rotation=r,translation=t,scale=[s]*3) for k,(r,t,s) in {
         "thirdperson":([0,90,-80],[0,1.25,-1.5],.61),"firstperson":([0,-135,0],[0,4.5,1],.75),
-        "gui":([0,0,45],[.5,-1,0],.59),"ground":([0,0,-45],[0,2.5,0],.5),
+        "gui":([0,0,45],[.5,-1,0],.59),"ground":([0,0,-45],[0,4.5,0],.9),
         "fixed":([0,0,-45],[0,0,0],.6)}.items()}
     assert all(-16 <= a <= 32 for e in el for key in ("from","to") for a in e[key])
     return {"textures":{"particle":TEX+"giltwood_metal","metal":TEX+"giltwood_metal","timber":TEX+"giltwood_timber"},
